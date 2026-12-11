@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cctype>
+#include <cstdlib>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -145,7 +147,7 @@ static void upsert_user(pqxx::work& tx, const json& from) {
     const auto username=from.value("username",std::string{});
     const auto first=from.value("first_name",std::string{});
     const auto last=from.value("last_name",std::string{});
-    tx.exec_params("INSERT INTO flame_users(telegram_id,username,first_name,last_name) VALUES($1,$2,$3,$4) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username,first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,updated_at=NOW()",id,username.empty()?pqxx::zview{}:pqxx::zview(username),first,last.empty()?pqxx::zview{}:pqxx::zview(last));
+    tx.exec_params("INSERT INTO flame_users(telegram_id,username,first_name,last_name) VALUES($1,$2,$3,$4) ON CONFLICT(telegram_id) DO UPDATE SET username=NULLIF(EXCLUDED.username,''),first_name=EXCLUDED.first_name,last_name=NULLIF(EXCLUDED.last_name,''),updated_at=NOW()",id,username,first,last);
 }
 static std::string text_or_empty(const json& obj,const char* key) { return obj.contains(key)&&obj[key].is_string()?obj[key].get<std::string>():""; }
 static void handle_support_message(const json& message) {
@@ -278,7 +280,9 @@ static http::response<http::string_body> route(const http::request<http::string_
     if(path=="/legal/terms") return response(http::status::ok,html_page("Правила Flame","<h1>Правила проекта Flame</h1><p>Flame помогает создавать серии активности между участниками Telegram-чатов.</p><h2>Использование</h2><p>Не отправляйте спам и не пытайтесь нарушать работу сервиса. Уважайте других участников.</p><h2>Профиль</h2><p>Профиль Flame связан с вашим Telegram ID.</p><p><strong>Черновик:</strong> владелец проекта должен добавить контакты, возрастные условия и применимые юридические сведения до запуска.</p>"),"text/html; charset=utf-8");
     if(path=="/legal/privacy") return response(http::status::ok,html_page("Конфиденциальность Flame","<h1>Политика конфиденциальности Flame</h1><p>Обрабатываются Telegram ID, имя, фамилия и username (если доступны), сведения об участии в огоньках, ежедневная активность и обращения в поддержку.</p><p>Данные нужны для входа через Telegram, отображения профиля, подсчёта серий и обработки поддержки.</p><p>Данные хранятся в базе проекта и передаются Telegram при отправке сообщений ботом.</p><p><strong>Черновик:</strong> до запуска нужно указать оператора данных, сроки хранения, порядок удаления, хостинг и обработчиков.</p>"),"text/html; charset=utf-8");
     if(path=="/telegram/webhook" && req.method()==http::verb::post) {
-        if(env("TELEGRAM_WEBHOOK_SECRET").empty() || req[http::field::content_type].empty()) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        const auto supplied_secret=req["X-Telegram-Bot-Api-Secret-Token"].to_string();
+        const auto expected_secret=env("TELEGRAM_WEBHOOK_SECRET");
+        if(expected_secret.empty() || supplied_secret.size()!=expected_secret.size() || CRYPTO_memcmp(supplied_secret.data(),expected_secret.data(),expected_secret.size())!=0) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
         try { auto update=json::parse(req.body()); process_update(update); return response(http::status::ok,R"({"ok":true})"); }
         catch(const std::exception& e) { std::cerr<<"Update error: "<<e.what()<<std::endl; return response(http::status::internal_server_error,R"({"error":"update_failed"})"); }
     }
@@ -324,6 +328,10 @@ int main() {
         if(db_url().empty()) throw std::runtime_error("DATABASE_URL is required");
         curl_global_init(CURL_GLOBAL_DEFAULT);
         db_migrate();
+        if(!env("BOT_TOKEN").empty() && !env("PUBLIC_API_URL").empty() && !env("TELEGRAM_WEBHOOK_SECRET").empty()) {
+            auto hook=telegram_call("setWebhook",{{"url",env("PUBLIC_API_URL")+"/telegram/webhook"},{"secret_token",env("TELEGRAM_WEBHOOK_SECRET")},{"allowed_updates",json::array({"message","callback_query"})}});
+            std::cout<<"Telegram webhook setup: "<<hook.dump()<<std::endl;
+        }
         std::thread expiry([] { while(true) { expire_streaks(); std::this_thread::sleep_for(std::chrono::hours(1)); } });
         expiry.detach();
         const auto port=static_cast<unsigned short>(std::stoi(env("PORT","3000")));
