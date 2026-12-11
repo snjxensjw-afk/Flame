@@ -95,7 +95,7 @@ jobs:
           SQL
       - name: Verify C++ startup, readiness, and versioned migration
         run: |
-          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" BOT_TOKEN="ci-test-token" FLAME_RESTORE_COINS_PER_DAY=10 FLAME_RESTORE_WINDOW_HOURS=24 FLAME_DAILY_REWARD_COINS=5 FLAME_DISABLE_TELEGRAM_OUTBOUND=1 TELEGRAM_WEBHOOK_SECRET=ci-webhook-secret WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
+          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" BOT_TOKEN="ci-test-token" FLAME_RESTORE_COINS_PER_DAY=10 FLAME_RESTORE_WINDOW_HOURS=24 FLAME_DAILY_REWARD_COINS=5 FLAME_DISABLE_TELEGRAM_OUTBOUND=1 TELEGRAM_WEBHOOK_SECRET=ci-webhook-secret SUPPORT_ADMIN_IDS=900000000199 WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
           APP_PID=$!
           trap 'kill -TERM "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
@@ -111,6 +111,7 @@ jobs:
           if grep -qi "access-control-allow-origin" /tmp/blocked-headers; then echo "Untrusted origin received CORS access"; exit 1; fi
           psql -v ON_ERROR_STOP=1 -c "SELECT version FROM flame_schema_migrations WHERE version=7" | grep -q 6
           BOT_TOKEN="ci-test-token" python3 tests/api_integration.py
+          psql -v ON_ERROR_STOP=1 -c "SELECT 1 FROM flame_support_outbox WHERE admin_telegram_id=900000000199 AND delivered_at IS NULL" | grep -q 1
           kill -TERM "$APP_PID"
           wait "$APP_PID"
           ! kill -0 "$APP_PID" 2>/dev/null
