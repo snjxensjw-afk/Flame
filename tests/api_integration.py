@@ -15,9 +15,9 @@ SHARED_USER_ID = 900000000102
 UNRELATED_USER_ID = 900000000103
 
 
-def make_init_data(user_id: int) -> str:
+def make_init_data(user_id: int, auth_date: int | None = None) -> str:
     fields = {
-        "auth_date": str(int(time.time())),
+        "auth_date": str(int(time.time()) if auth_date is None else auth_date),
         "user": json.dumps(
             {"id": user_id, "first_name": "CI User", "username": f"ci_{user_id}"},
             separators=(",", ":"),
@@ -29,9 +29,11 @@ def make_init_data(user_id: int) -> str:
     return urllib.parse.urlencode(fields)
 
 
-def request(path: str, user_id: int | None = USER_ID):
+def request(path: str, user_id: int | None = USER_ID, init_data: str | None = None):
     headers = {}
-    if user_id is not None:
+    if init_data is not None:
+        headers["Authorization"] = "Bearer " + init_data
+    elif user_id is not None:
         headers["Authorization"] = "Bearer " + make_init_data(user_id)
     req = urllib.request.Request(BASE_URL + path, headers=headers)
     try:
@@ -74,6 +76,18 @@ assert status == 403, (status, denied_members)
 
 status, denied = request("/api/groups", user_id=None)
 assert status == 401, (status, denied)
+
+expired_auth = make_init_data(USER_ID, int(time.time()) - 86401)
+status, expired = request("/api/me", init_data=expired_auth)
+assert status == 401, (status, expired)
+
+future_auth = make_init_data(USER_ID, int(time.time()) + 60)
+status, future = request("/api/me", init_data=future_auth)
+assert status == 401, (status, future)
+
+tampered_auth = make_init_data(USER_ID).replace("auth_date=", "auth_date=1")
+status, tampered = request("/api/me", init_data=tampered_auth)
+assert status == 401, (status, tampered)
 
 status, malformed_group = request("/api/groups/--900000000101/members")
 assert status == 400 and malformed_group["error"] == "invalid_group_id", (status, malformed_group)
