@@ -244,7 +244,7 @@ static void process_update(const json& update) {
     if(type=="group" || type=="supergroup") {
         if(txt=="/join" || txt.rfind("/join@",0)==0) {
             pqxx::connection c(db_url()); pqxx::work t(c); upsert_user(t,from);
-            t.exec_params("INSERT INTO flame_chats(telegram_id,kind,title) VALUES($1,$2,$3) ON CONFLICT(telegram_id) DO UPDATE SET title=EXCLUDED.title",chat_id,type,text_or_empty(chat,"title"));
+            t.exec_params("INSERT INTO flame_chats(telegram_id,kind,title,timezone) VALUES($1,$2,$3,$4) ON CONFLICT(telegram_id) DO UPDATE SET title=EXCLUDED.title",chat_id,type,text_or_empty(chat,"title"),env("DEFAULT_TIMEZONE","Europe/Berlin"));
             auto cid=t.exec_params1("SELECT id FROM flame_chats WHERE telegram_id=$1",chat_id)["id"].as<long long>();
             auto uid=t.exec_params1("SELECT id FROM flame_users WHERE telegram_id=$1",from["id"].get<long long>())["id"].as<long long>();
             t.exec_params("INSERT INTO flame_members(chat_id,user_id,eligible) VALUES($1,$2,TRUE) ON CONFLICT(chat_id,user_id) DO UPDATE SET eligible=TRUE",cid,uid); t.commit();
