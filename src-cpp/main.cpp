@@ -270,26 +270,21 @@ static void handle_support_message(const json& message, long long telegram_updat
         tx.commit();
         return;
     }
-    tx.exec_params("UPDATE flame_users SET awaiting_support=FALSE WHERE id=$1",internal_user_id);
-    tx.commit();
     const auto ticket_id=ticket[0]["id"].as<long long>();
-    const auto admins=parse_query("ids="+env("SUPPORT_ADMIN_IDS"))["ids"];
+    const auto admins=env("SUPPORT_ADMIN_IDS");
     std::stringstream ids(admins); std::string admin;
+    const auto summary="📩 Обращение #"+std::to_string(ticket_id)+"\nОт: "+text_or_empty(from,"first_name")+" "+text_or_empty(from,"last_name")+"\nTelegram ID: "+std::to_string(user_id)+"\nUsername: "+(text_or_empty(from,"username").empty()?"не указан":"@"+text_or_empty(from,"username"))+"\n\n"+message_text+"\n\nОтвет: /reply "+std::to_string(ticket_id)+" текст\nЗакрыть: /close "+std::to_string(ticket_id);
     while(std::getline(ids,admin,',')) {
         try {
-            auto aid=std::stoll(admin);
-            std::string summary="📩 Обращение #"+std::to_string(ticket_id)+"\nОт: "+text_or_empty(from,"first_name")+" "+text_or_empty(from,"last_name")+"\nTelegram ID: "+std::to_string(user_id)+"\nUsername: "+(text_or_empty(from,"username").empty()?"не указан":"@"+text_or_empty(from,"username"))+"\n\n"+message_text;
-            send_message(aid,summary);
-            if (message.contains("message_id")) {
-                auto copied=telegram_call("copyMessage",{
-                    {"chat_id",aid},{"from_chat_id",chat["id"]},{"message_id",message["message_id"]}
-                });
-                if (!copied.value("ok",false))
-                    std::cerr<<"Support copyMessage failed: "<<copied.dump()<<std::endl;
-            }
-        } catch (...) {}
+            std::size_t used=0; const auto aid=std::stoll(admin,&used);
+            if(used!=admin.size() || aid<=0) continue;
+            tx.exec_params("INSERT INTO flame_support_outbox(ticket_id,admin_telegram_id,message_text,source_chat_id,source_message_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(ticket_id,admin_telegram_id) DO NOTHING",
+                ticket_id,aid,summary,chat["id"].get<long long>(),message.value("message_id",0LL));
+        } catch(...) {}
     }
-    send_message(user_id,admins.empty()?"✅ Обращение сохранено. Команда поддержки ещё не подключена.":"✅ Обращение передано поддержке.");
+    tx.exec_params("UPDATE flame_users SET awaiting_support=FALSE WHERE id=$1",internal_user_id);
+    tx.commit();
+    send_message(user_id,admins.empty()?"✅ Обращение сохранено. Команда поддержки ещё не подключена.":"✅ Обращение сохранено и поставлено в очередь доставки поддержке.");
 }
 static void deliver_support_outbox() {
     try {
