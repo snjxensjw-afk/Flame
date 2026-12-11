@@ -198,10 +198,16 @@ static void send_message(long long chat_id, const std::string& text, const json&
     auto result=telegram_call("sendMessage",payload);
     if (!result.value("ok",false)) std::cerr << "Telegram sendMessage failed: " << result.dump() << std::endl;
 }
+static std::string public_api_url() {
+    auto url=env("PUBLIC_API_URL");
+    if(url.empty()) url=env("RENDER_EXTERNAL_URL");
+    while(!url.empty() && url.back()=='/') url.pop_back();
+    return url;
+}
 static json main_keyboard() {
     json rows=json::array();
     const auto webapp=env("WEBAPP_URL");
-    const auto api=env("PUBLIC_API_URL");
+    const auto api=public_api_url();
     if (!webapp.empty()) rows.push_back(json::array({json{{"text","🚀 Зайти во Flame"},{"web_app",{{"url",webapp}}}}}));
     rows.push_back(json::array({json{{"text","💬 Поддержка"},{"callback_data","support:start"}}}));
     if (!api.empty()) {
@@ -917,8 +923,8 @@ int main() {
         support_outbox_poll_seconds();
         support_outbox_retry_seconds();
         db_migrate();
-        if(!env("BOT_TOKEN").empty() && !env("PUBLIC_API_URL").empty() && !env("TELEGRAM_WEBHOOK_SECRET").empty()) {
-            auto hook=telegram_call("setWebhook",{{"url",env("PUBLIC_API_URL")+"/telegram/webhook"},{"secret_token",env("TELEGRAM_WEBHOOK_SECRET")},{"allowed_updates",json::array({"message","callback_query"})}});
+        if(!env("BOT_TOKEN").empty() && !public_api_url().empty() && !env("TELEGRAM_WEBHOOK_SECRET").empty()) {
+            auto hook=telegram_call("setWebhook",{{"url",public_api_url()+"/telegram/webhook"},{"secret_token",env("TELEGRAM_WEBHOOK_SECRET")},{"allowed_updates",json::array({"message","callback_query"})}});
             std::cout<<"Telegram webhook setup: "<<hook.dump()<<std::endl;
         }
         expire_streaks();
