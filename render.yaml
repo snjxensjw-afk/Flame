@@ -28,8 +28,8 @@ services:
         sync: false
       - key: SUPPORT_ADMIN_IDS
         sync: false
-      - key: FLAME_RESTORE_COST
-        sync: false
+      - key: FLAME_RESTORE_COINS_PER_DAY
+        value: "10"
       - key: FLAME_RESTORE_WINDOW_HOURS
         value: "24"
       - key: FLAME_DAILY_REWARD_COINS
