@@ -37,6 +37,8 @@ jobs:
           sudo apt-get install -y cmake g++ libboost-system-dev libssl-dev libcurl4-openssl-dev libpqxx-dev libpq-dev nlohmann-json3-dev pkg-config postgresql-client
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Validate Render Blueprint YAML
+        run: ruby -e 'require "yaml"; YAML.load_file("render.yaml")'
       - name: Build
         run: cmake --build build --parallel 2
       - name: Apply database migration twice
