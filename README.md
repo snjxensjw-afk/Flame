@@ -19,7 +19,7 @@ The older TypeScript/Prisma scaffold remains in the repository as legacy materia
 - No separate anonymous Flame account is needed.
 - The start menu includes Mini App entry (when `WEBAPP_URL` is configured), support, rules and privacy links.
 - `/api/me` validates Telegram Mini App `initData` and returns the signed-in profile.
-- `/api/groups` returns the authenticated user's active group streaks and today's participant progress.
+- `/api/groups` returns the authenticated user's group streaks and today's participant progress, including the numeric flame count, human-readable total duration, best duration and calculated restoration price.
 - `/api/groups/{telegram_id}/members` returns the roster only to an active member of that group.
 - `/api/profile/{telegram_id}` returns a registered user's profile only when the requester and target are both active members of at least one shared Flame group.
 - Group streak participation through `/join`, `/leave` and `/status`.
@@ -30,7 +30,7 @@ The older TypeScript/Prisma scaffold remains in the repository as legacy materia
 - The expiry worker runs inside the C++ service and records the broken streak length/timestamp for restoration.
 - Paid group streak restoration is exposed as POST /api/groups/{telegram_id}/restore; it is available only to an active member and only while the configured restoration window is open.
 - Wallet changes use a transaction-scoped idempotency key and an append-only ledger. Reusing a key with different parameters is rejected.
-- The restoration price is configured with FLAME_RESTORE_COST (positive integer); FLAME_RESTORE_WINDOW_HOURS defaults to 24 and is limited to 1–168 hours. Restoration stays disabled until a price is explicitly configured.
+- Restoration costs FLAME_RESTORE_COINS_PER_DAY per day in the interrupted streak (default 10); a 30-day streak therefore costs 300 coins. FLAME_RESTORE_WINDOW_HOURS defaults to 24 and is limited to 1–168 hours.
 - Optional FLAME_DAILY_REWARD_COINS credits each eligible member when the group completes its daily streak; the same ledger/idempotency guarantees apply. It is disabled until configured.
 - Draft pages are served at `/legal/terms` and `/legal/privacy`.
 
@@ -51,7 +51,7 @@ Copy `.env.example` to `.env` for local work and configure:
 - `PUBLIC_API_URL` — public HTTPS origin of the API, without a trailing slash
 - `WEBAPP_URL` — hosted Mini App URL
 - `SUPPORT_ADMIN_IDS` — comma-separated numeric Telegram IDs of support admins
-- `FLAME_RESTORE_COST` — positive Flame Coin price; required to enable restoration
+- `FLAME_RESTORE_COINS_PER_DAY` — restoration price per interrupted streak day (default 10 Flame Coins)
 - `FLAME_RESTORE_WINDOW_HOURS` — restoration period after expiry (defaults to 24)
 - `FLAME_DAILY_REWARD_COINS` — optional reward per eligible participant after daily group completion
 - `DEFAULT_TIMEZONE` — IANA timezone for newly registered groups (defaults to `Europe/Berlin`)
