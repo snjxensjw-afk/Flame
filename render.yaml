@@ -7,14 +7,11 @@ databases:
 services:
   - type: web
     name: flame-api
-    runtime: node
+    runtime: docker
     plan: free
-    buildCommand: npm install && npm run db:generate && npm run build
-    startCommand: npm run db:migrate && npm start
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /ready
     envVars:
-      - key: NODE_ENV
-        value: production
       - key: DATABASE_URL
         fromDatabase:
           name: flame-db
@@ -31,22 +28,3 @@ services:
         sync: false
       - key: DEFAULT_TIMEZONE
         value: Europe/Berlin
-
-  - type: cron
-    name: flame-streak-expiry
-    runtime: node
-    plan: starter
-    schedule: "0 * * * *"
-    buildCommand: npm install && npm run db:generate && npm run build
-    startCommand: npm run worker:expire
-    envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: flame-db
-          property: connectionString
-
-  - type: static
-    name: flame-miniapp
-    rootDir: web
-    buildCommand: echo "Static Mini App"
-    staticPublishPath: .
