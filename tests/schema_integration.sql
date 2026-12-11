@@ -118,7 +118,7 @@ BEGIN
   END IF;
 END $$;
 
-DO $
+DO $flame$
 DECLARE
   local_before DATE;
   local_after DATE;
@@ -131,9 +131,9 @@ BEGIN
   IF local_before <> DATE '2026-03-29' OR local_after <> DATE '2026-03-29' OR dst_hour <> 3 THEN
     RAISE EXCEPTION 'Europe/Berlin local date or DST transition calculation failed';
   END IF;
-END $;
+END $flame$;
 
-DO $
+DO $flame$
 DECLARE
   ledger_id BIGINT;
   restore_columns INTEGER;
@@ -148,6 +148,6 @@ BEGIN
   SELECT COUNT(*) INTO restore_columns FROM information_schema.columns
   WHERE table_name='flame_streaks' AND column_name IN ('broken_days','broken_at');
   IF restore_columns <> 2 THEN RAISE EXCEPTION 'Streak restore columns missing'; END IF;
-END $;
+END $flame$;
 
 ROLLBACK;
