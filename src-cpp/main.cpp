@@ -230,6 +230,7 @@ static void handle_group_message(const json& message) {
     auto u=tx.exec_params("SELECT id FROM flame_users WHERE telegram_id=$1",user_id);
     if(c.empty()||u.empty()) { tx.commit(); return; }
     const auto cid=c[0]["id"].as<long long>(), uid=u[0]["id"].as<long long>();
+    tx.exec_params("SELECT pg_advisory_xact_lock($1)",cid);
     auto day=tx.exec_params1("SELECT (NOW() AT TIME ZONE $1)::date::text AS day",c[0]["timezone"].as<std::string>())["day"].as<std::string>();
     auto m=tx.exec_params("SELECT eligible,eligible_from_day::text AS eligible_from_day FROM flame_members WHERE chat_id=$1 AND user_id=$2",cid,uid);
     if(m.empty()||!m[0]["eligible"].as<bool>()) { tx.commit(); return; }
@@ -297,6 +298,7 @@ static void process_update(const json& update) {
             pqxx::connection c(db_url()); pqxx::work t(c); upsert_user(t,from);
             t.exec_params("INSERT INTO flame_chats(telegram_id,kind,title,timezone) VALUES($1,$2,$3,$4) ON CONFLICT(telegram_id) DO UPDATE SET title=EXCLUDED.title",chat_id,type,text_or_empty(chat,"title"),env("DEFAULT_TIMEZONE","Europe/Berlin"));
             auto cid=t.exec_params1("SELECT id FROM flame_chats WHERE telegram_id=$1",chat_id)["id"].as<long long>();
+            t.exec_params("SELECT pg_advisory_xact_lock($1)",cid);
             auto uid=t.exec_params1("SELECT id FROM flame_users WHERE telegram_id=$1",from["id"].get<long long>())["id"].as<long long>();
             auto chat_timezone=t.exec_params1("SELECT timezone FROM flame_chats WHERE id=$1",cid)["timezone"].as<std::string>();
             auto activation_day=t.exec_params1("SELECT ((NOW() AT TIME ZONE $1)::date + 1)::text AS day",chat_timezone)["day"].as<std::string>();
@@ -304,7 +306,7 @@ static void process_update(const json& update) {
             send_message(chat_id,"🔥 Ты присоединился к огоньку! Ты уже в списке участников, а засчитываться для ежедневного огонька начнёшь с завтрашнего дня."); return;
         }
         if(txt=="/leave" || txt.rfind("/leave@",0)==0) {
-            pqxx::connection c(db_url()); pqxx::work t(c); auto rows=t.exec_params("UPDATE flame_members m SET eligible=FALSE FROM flame_chats ch,flame_users u WHERE m.chat_id=ch.id AND m.user_id=u.id AND ch.telegram_id=$1 AND u.telegram_id=$2",chat_id,from["id"].get<long long>()); t.commit();
+            pqxx::connection c(db_url()); pqxx::work t(c); auto chat_row=t.exec_params1("SELECT id FROM flame_chats WHERE telegram_id=$1",chat_id); t.exec_params("SELECT pg_advisory_xact_lock($1)",chat_row["id"].as<long long>()); t.exec_params("UPDATE flame_members m SET eligible=FALSE FROM flame_chats ch,flame_users u WHERE m.chat_id=ch.id AND m.user_id=u.id AND ch.telegram_id=$1 AND u.telegram_id=$2",chat_id,from["id"].get<long long>()); t.commit();
             send_message(chat_id,"Ты вышел из огонька. Твои сообщения больше не учитываются."); return;
         }
         if(txt=="/status" || txt.rfind("/status@",0)==0) {
