@@ -64,7 +64,7 @@ jobs:
             (900000000103,'ci_900000000103','Unrelated User',0)
           ON CONFLICT (telegram_id) DO NOTHING;
           INSERT INTO flame_chats (telegram_id,kind,title,timezone)
-          VALUES (-900000000101,'supergroup','CI API Group','UTC')
+          VALUES (-900000000101,'supergroup','CI API Group','UTC'),(-900000000102,'supergroup','CI Restore Failure Group','UTC')
           ON CONFLICT (telegram_id) DO NOTHING;
           INSERT INTO flame_members (chat_id,user_id,eligible,eligible_from_day)
           SELECT ch.id,u.id,TRUE,CURRENT_DATE
@@ -76,15 +76,22 @@ jobs:
           FROM flame_chats ch CROSS JOIN flame_users u
           WHERE ch.telegram_id=-900000000101 AND u.telegram_id IN (900000000101,900000000102)
           ON CONFLICT DO NOTHING;
+          INSERT INTO flame_members (chat_id,user_id,eligible,eligible_from_day)
+          SELECT ch.id,u.id,TRUE,CURRENT_DATE FROM flame_chats ch CROSS JOIN flame_users u
+          WHERE ch.telegram_id=-900000000102 AND u.telegram_id=900000000102
+          ON CONFLICT (chat_id,user_id) DO UPDATE SET eligible=TRUE,eligible_from_day=CURRENT_DATE;
           INSERT INTO flame_streaks (chat_id,current_days,best_days,last_day_key,status)
           SELECT id,4,6,CURRENT_DATE,'ACTIVE' FROM flame_chats WHERE telegram_id=-900000000101
           ON CONFLICT (chat_id) DO UPDATE SET current_days=4,best_days=6,last_day_key=CURRENT_DATE,status='ACTIVE';
+          INSERT INTO flame_streaks (chat_id,current_days,best_days,last_day_key,status,broken_days,broken_at)
+          SELECT id,0,3,CURRENT_DATE-2,'BROKEN',3,NOW() FROM flame_chats WHERE telegram_id=-900000000102
+          ON CONFLICT (chat_id) DO UPDATE SET current_days=0,best_days=3,last_day_key=CURRENT_DATE-2,status='BROKEN',broken_days=3,broken_at=NOW();
           UPDATE flame_streaks SET current_days=0,broken_days=5,broken_at=NOW(),last_day_key=CURRENT_DATE-2,status='BROKEN'
           WHERE chat_id=(SELECT id FROM flame_chats WHERE telegram_id=-900000000101);
           SQL
       - name: Verify C++ startup, readiness, and versioned migration
         run: |
-          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" BOT_TOKEN="ci-test-token" FLAME_RESTORE_COST=10 FLAME_RESTORE_WINDOW_HOURS=24 FLAME_DAILY_REWARD_COINS=5 TELEGRAM_WEBHOOK_SECRET=ci-webhook-secret WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
+          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" BOT_TOKEN="ci-test-token" FLAME_RESTORE_COST=10 FLAME_RESTORE_WINDOW_HOURS=24 FLAME_DAILY_REWARD_COINS=5 FLAME_DISABLE_TELEGRAM_OUTBOUND=1 TELEGRAM_WEBHOOK_SECRET=ci-webhook-secret WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
           APP_PID=$!
           trap 'kill -TERM "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
