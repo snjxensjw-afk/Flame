@@ -23,7 +23,28 @@ WHERE c.telegram_id = -900000000001 AND u.telegram_id = 900000000001
 ON CONFLICT (chat_id, user_id) DO UPDATE
 SET eligible = TRUE, eligible_from_day = EXCLUDED.eligible_from_day;
 
-DO $$
+INSERT INTO flame_support_tickets (user_id,message,telegram_update_id)
+SELECT id, 'CI support update idempotency', 700000000001
+FROM flame_users WHERE telegram_id = 900000000001
+ON CONFLICT (telegram_update_id) DO NOTHING;
+
+INSERT INTO flame_support_tickets (user_id,message,telegram_update_id)
+SELECT id, 'Duplicate CI support update', 700000000001
+FROM flame_users WHERE telegram_id = 900000000001
+ON CONFLICT (telegram_update_id) DO NOTHING;
+
+DO $
+DECLARE
+  ticket_count BIGINT;
+BEGIN
+  SELECT COUNT(*) INTO ticket_count
+  FROM flame_support_tickets WHERE telegram_update_id = 700000000001;
+  IF ticket_count <> 1 THEN
+    RAISE EXCEPTION 'Duplicate Telegram support update created % tickets', ticket_count;
+  END IF;
+END $;
+
+DO $
 DECLARE
   today_count BIGINT;
   tomorrow_count BIGINT;
