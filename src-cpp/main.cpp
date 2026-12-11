@@ -195,8 +195,19 @@ static void handle_support_message(const json& message) {
     pqxx::connection conn(db_url()); pqxx::work tx(conn);
     auto user=tx.exec_params1("SELECT id,awaiting_support FROM flame_users WHERE telegram_id=$1",user_id);
     if (!user["awaiting_support"].as<bool>()) { tx.commit(); return; }
-    auto ticket=tx.exec_params1("INSERT INTO flame_support_tickets(user_id,message) VALUES($1,$2) RETURNING id",user["id"].as<long long>(),message_text);
-    tx.exec_params("UPDATE flame_users SET awaiting_support=FALSE WHERE id=$1",user["id"].as<long long>());
+    const auto internal_user_id=user["id"].as<long long>();
+    tx.exec_params("SELECT pg_advisory_xact_lock($1)",internal_user_id);
+    const auto recent=tx.exec_params1(
+        "SELECT EXISTS(SELECT 1 FROM flame_support_tickets WHERE user_id=$1 AND created_at>NOW()-INTERVAL '60 seconds') AS recent",
+        internal_user_id)["recent"].as<bool>();
+    if(recent) {
+        tx.exec_params("UPDATE flame_users SET awaiting_support=FALSE WHERE id=$1",internal_user_id);
+        tx.commit();
+        send_message(user_id,"⏳ Обращение уже недавно отправлено. Подожди минуту перед следующим сообщением в поддержку.");
+        return;
+    }
+    auto ticket=tx.exec_params1("INSERT INTO flame_support_tickets(user_id,message) VALUES($1,$2) RETURNING id",internal_user_id,message_text);
+    tx.exec_params("UPDATE flame_users SET awaiting_support=FALSE WHERE id=$1",internal_user_id);
     tx.commit();
     const auto ticket_id=ticket["id"].as<long long>();
     const auto admins=parse_query("ids="+env("SUPPORT_ADMIN_IDS"))["ids"];
