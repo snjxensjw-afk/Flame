@@ -63,6 +63,9 @@ assert status == 200 and profile["telegramId"] == str(SHARED_USER_ID), (status, 
 status, hidden = request(f"/api/profile/{UNRELATED_USER_ID}")
 assert status == 404, (status, hidden)
 
+status, denied_members = request("/api/groups/-900000000101/members", user_id=UNRELATED_USER_ID)
+assert status == 403, (status, denied_members)
+
 status, denied = request("/api/groups", user_id=None)
 assert status == 401, (status, denied)
 
