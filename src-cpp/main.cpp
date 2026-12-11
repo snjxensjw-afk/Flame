@@ -115,6 +115,26 @@ static long long restore_window_hours() {
     if(used!=value.size() || parsed<1 || parsed>168) throw std::runtime_error("FLAME_RESTORE_WINDOW_HOURS must be between 1 and 168");
     return parsed;
 }
+static std::string plural_ru(long long n,const char* one,const char* few,const char* many) {
+    const auto x=n%100;
+    if(x>=11 && x<=14) return many;
+    switch(n%10) { case 1:return one; case 2:case 3:case 4:return few; default:return many; }
+}
+static std::string duration_label(int days) {
+    if(days<=0) return "0 дней";
+    int left=days;
+    const int years=left/365; left%=365;
+    const int months=left/30; left%=30;
+    const int weeks=left/7; left%=7;
+    std::vector<std::string> parts;
+    if(years) parts.push_back(std::to_string(years)+" "+plural_ru(years,"год","года","лет"));
+    if(months) parts.push_back(std::to_string(months)+" "+plural_ru(months,"месяц","месяца","месяцев"));
+    if(weeks) parts.push_back(std::to_string(weeks)+" "+plural_ru(weeks,"неделя","недели","недель"));
+    if(left || parts.empty()) parts.push_back(std::to_string(left)+" "+plural_ru(left,"день","дня","дней"));
+    std::string out;
+    for(const auto& part:parts) { if(!out.empty()) out+=" "; out+=part; }
+    return out;
+}
 static std::string db_url() {
     auto url=env("DATABASE_URL");
     // libpq accepts PostgreSQL URI values directly.
@@ -472,7 +492,7 @@ static http::response<http::string_body> route(const http::request<http::string_
             pqxx::read_transaction tx(c);
             const auto rows=tx.exec_params(
                 "SELECT ch.telegram_id::text AS telegram_id,COALESCE(ch.title,'') AS title,ch.kind,ch.timezone,"
-                "COALESCE(st.current_days,0) AS current_days,COALESCE(st.best_days,0) AS best_days,"
+                "COALESCE(st.current_days,0) AS current_days,COALESCE(st.best_days,0) AS best_days,COALESCE(st.broken_days,0) AS broken_days,"
                 "COALESCE(st.status,'ACTIVE') AS streak_status,"
                 "(SELECT COUNT(*) FROM flame_members pm WHERE pm.chat_id=ch.id AND pm.eligible=TRUE) AS participant_count,"
                 "(SELECT COUNT(*) FROM flame_members em WHERE em.chat_id=ch.id AND em.eligible=TRUE "
@@ -497,6 +517,11 @@ static http::response<http::string_body> route(const http::request<http::string_
                     {"timezone",row["timezone"].as<std::string>()},
                     {"currentDays",row["current_days"].as<int>()},
                     {"bestDays",row["best_days"].as<int>()},
+                    {"flameCount",row["current_days"].as<int>()},
+                    {"currentDuration",duration_label(row["current_days"].as<int>())},
+                    {"bestDuration",duration_label(row["best_days"].as<int>())},
+                    {"restoreDays",row["broken_days"].as<int>()},
+                    {"restoreCost",row["broken_days"].as<int>()>0 ? row["broken_days"].as<int>()*optional_positive_env("FLAME_RESTORE_COINS_PER_DAY") : 0},
                     {"streakStatus",row["streak_status"].as<std::string>()},
                     {"participantCount",row["participant_count"].as<long long>()},
                     {"requiredTodayCount",required},
@@ -579,8 +604,9 @@ static http::response<http::string_body> route(const http::request<http::string_
             return response(http::status::unauthorized,R"({"error":"unauthorized"})");
         long long cost=0, window_hours=24;
         try {
-            const auto cost_text=env("FLAME_RESTORE_COST");
-            const auto cost_text=env("FLAME_RESTORE_COST");
+            const auto rate=optional_positive_env("FLAME_RESTORE_COINS_PER_DAY");
+            if(rate<=0) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
+            window_hours=restore_window_hours();
             if(cost_text.empty()) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
             std::size_t used=0; cost=std::stoll(cost_text,&used);
             if(used!=cost_text.size() || cost<=0) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
@@ -606,9 +632,13 @@ static http::response<http::string_body> route(const http::request<http::string_
                 return response(http::status::conflict,R"({"error":"streak_not_restorable"})");
             const auto valid=tx.exec_params1("SELECT NOW() <= $1::timestamptz + ($2::bigint * INTERVAL '1 hour') AS valid",streak[0]["broken_at"].as<std::string>(),window_hours)["valid"].as<bool>();
             if(!valid) return response(http::status::conflict,R"({"error":"restore_window_expired"})");
+            const auto restored=streak[0]["broken_days"].as<int>();
+            const auto rate=optional_positive_env("FLAME_RESTORE_COINS_PER_DAY");
+            if(rate<=0 || restored<=0 || rate>std::numeric_limits<long long>::max()/restored)
+                return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
+            cost=rate*restored;
             const auto key="streak-restore:"+std::to_string(chat_id)+":"+streak[0]["restore_stamp"].as<std::string>();
             const auto balance=wallet_adjust(tx,user_id,-cost,"streak_restore",key);
-            const auto restored=streak[0]["broken_days"].as<int>();
             tx.exec_params("UPDATE flame_streaks s SET current_days=broken_days,broken_days=0,broken_at=NULL,status='ACTIVE',last_day_key=(NOW() AT TIME ZONE ch.timezone)::date-1 FROM flame_chats ch WHERE s.chat_id=$1 AND ch.id=s.chat_id",chat_id);
             tx.commit();
             return response(http::status::ok,json{{"restoredDays",restored},{"coinsSpent",cost},{"balance",balance}}.dump());
@@ -718,7 +748,7 @@ int main() {
         std::signal(SIGTERM,request_shutdown);
         curl_global_init(CURL_GLOBAL_DEFAULT);
         optional_positive_env("FLAME_DAILY_REWARD_COINS");
-        optional_positive_env("FLAME_RESTORE_COST");
+        optional_positive_env("FLAME_RESTORE_COINS_PER_DAY");
         restore_window_hours();
         db_migrate();
         if(!env("BOT_TOKEN").empty() && !env("PUBLIC_API_URL").empty() && !env("TELEGRAM_WEBHOOK_SECRET").empty()) {
