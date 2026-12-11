@@ -307,7 +307,13 @@ static void expire_streaks() {
     } catch(const std::exception& e) { std::cerr << "Expiry worker error: " << e.what() << std::endl; }
 }
 static http::response<http::string_body> response(http::status status,const std::string& body,const std::string& type="application/json") {
-    http::response<http::string_body> res{status,11}; res.set(http::field::content_type,type); res.set(http::field::access_control_allow_origin,"*"); res.set(http::field::access_control_allow_headers,"authorization,content-type"); res.set(http::field::access_control_allow_methods,"GET,POST,OPTIONS"); res.body()=body; res.prepare_payload(); return res;
+    http::response<http::string_body> res{status,11}; res.set(http::field::content_type,type); res.set(http::field::access_control_allow_origin,"*"); res.set(http::field::access_control_allow_headers,"authorization,content-type"); res.set(http::field::access_control_allow_methods,"GET,POST,OPTIONS");
+    res.set(http::field::cache_control,"no-store");
+    res.set("X-Content-Type-Options","nosniff");
+    res.set("Referrer-Policy","no-referrer");
+    res.set("X-Frame-Options","DENY");
+    res.set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    res.body()=body; res.prepare_payload(); return res;
 }
 static http::response<http::string_body> route(const http::request<http::string_body>& req) {
     const std::string target(req.target()); const auto q=target.find('?'); const auto path=target.substr(0,q);
@@ -381,7 +387,7 @@ static http::response<http::string_body> route(const http::request<http::string_
         auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size()); const std::string prefix="Bearer "; json tg;
         if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg)) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
         try {
-            auto id=path.substr(std::string("/api/profile/").size()); if(id.empty()||!std::all_of(id.begin(),id.end(),::isdigit)) return response(http::status::bad_request,R"({"error":"invalid_id"})");
+            auto id=path.substr(std::string("/api/profile/").size()); if(id.empty()||!std::all_of(id.begin(),id.end(),[](unsigned char ch){ return std::isdigit(ch)!=0; })) return response(http::status::bad_request,R"({"error":"invalid_id"})");
             pqxx::connection c(db_url()); pqxx::read_transaction tx(c);
             auto r=tx.exec_params("SELECT telegram_id::text,username,first_name,last_name FROM flame_users WHERE telegram_id=$1",std::stoll(id));
             if(r.empty()) return response(http::status::not_found,R"({"error":"not_found"})");
@@ -395,8 +401,12 @@ static http::response<http::string_body> route(const http::request<http::string_
 }
 static void serve(tcp::socket socket) {
     try {
-        beast::flat_buffer buffer; http::request<http::string_body> req;
-        http::read(socket,buffer,req); auto res=route(req); http::write(socket,res);
+        beast::flat_buffer buffer;
+        http::request_parser<http::string_body> parser;
+        parser.body_limit(1024 * 1024);
+        http::read(socket,buffer,parser);
+        auto req=parser.release();
+        auto res=route(req); http::write(socket,res);
         beast::error_code ec; socket.shutdown(tcp::socket::shutdown_send,ec);
     } catch(const std::exception& e) { std::cerr<<"HTTP error: "<<e.what()<<std::endl; }
 }
