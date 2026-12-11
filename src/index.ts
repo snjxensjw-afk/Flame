@@ -11,11 +11,38 @@ app.use(express.json({ limit: "256kb" }));
 
 const port = Number(process.env.PORT ?? 3000);
 const token = process.env.BOT_TOKEN;
+const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
 
 app.get("/health", (_req, res) => res.status(200).json({ ok: true, service: "flame-api" }));
+app.get("/ready", async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.status(200).json({ ok: true, database: "connected" });
+  } catch {
+    res.status(503).json({ ok: false, database: "unavailable" });
+  }
+});
 
 if (token) {
   const bot = new Bot(token);
+
+  // Telegram may retry webhook deliveries. Persist update IDs so the same update
+  // cannot award activity or advance a streak twice.
+  bot.use(async (ctx, next) => {
+    const updateId = ctx.update.update_id;
+    try {
+      await prisma.telegramUpdate.create({ data: { updateId: BigInt(updateId) } });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") return;
+      throw error;
+    }
+    try {
+      await next();
+    } catch (error) {
+      await prisma.telegramUpdate.deleteMany({ where: { updateId: BigInt(updateId) } });
+      throw error;
+    }
+  });
 
   function groupInput(ctx: Context) {
     const chat = ctx.chat;
@@ -109,9 +136,8 @@ if (token) {
     }
   });
 
-  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   app.post("/telegram/webhook", async (req, res, next) => {
-    if (secret && req.header("x-telegram-bot-api-secret-token") !== secret) {
+    if (!secret || req.header("x-telegram-bot-api-secret-token") !== secret) {
       res.sendStatus(401);
       return;
     }
