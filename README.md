@@ -26,7 +26,7 @@ The older TypeScript/Prisma scaffold remains in the repository as legacy materia
 - Daily activity is counted only for opted-in members. The day boundary uses each chat's configured timezone.
 - Telegram webhook updates are deduplicated only after successful processing, so failed processing can be retried; old deduplication records are pruned after seven days.
 - Support tickets are rate-limited per user to one per minute.
-- Support messages are stored as tickets and forwarded to the numeric Telegram IDs in `SUPPORT_ADMIN_IDS`.
+- Support messages are stored as tickets; per-admin notifications enter a PostgreSQL transactional outbox with leases, retry backoff and delivery tracking. Admins can reply with `/reply TICKET_ID message` and close with `/close TICKET_ID` in a private chat.
 - The expiry worker runs inside the C++ service and records the broken streak length/timestamp for restoration.
 - Paid group streak restoration first exposes GET /api/groups/{telegram_id}/restore/quote, which calculates the broken streak length and price on the server without charging. POST /api/groups/{telegram_id}/restore requires explicit confirmation with the quoted days and cost; the backend recalculates both under lock and rejects stale quotes before charging.
 - Wallet changes use a transaction-scoped idempotency key and an append-only ledger. Reusing a key with different parameters is rejected.
@@ -84,4 +84,4 @@ Deploy the Blueprint in `render.yaml`. Configure `BOT_TOKEN`, `WEBAPP_URL`, `PUB
 
 ## Not production-ready yet
 
-The C++ migration is underway and must pass CI before deployment. Expanded end-to-end integration tests, support reply/closure commands, coin earning rules, data export/deletion workflows, and final legal review remain to be completed. The legal pages are drafts, not legal advice or final privacy disclosures.
+The C++ migration is underway and must pass CI before deployment. Expanded end-to-end integration tests, coin earning rules, data export/deletion workflows, and final legal review remain to be completed. The legal pages are drafts, not legal advice or final privacy disclosures.
