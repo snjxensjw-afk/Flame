@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import { Bot, webhookCallback } from "grammy";
 import { PrismaClient } from "@prisma/client";
+import { recordMessage } from "./activity";
 
 const prisma = new PrismaClient();
 const app = express();
@@ -14,11 +15,34 @@ app.get("/health", (_req, res) => res.status(200).json({ ok: true, service: "fla
 
 if (token) {
   const bot = new Bot(token);
+
   bot.command("start", async (ctx) => {
-    await ctx.reply("🔥 Добро пожаловать в Flame! Здесь будут жить ваши огоньки.");
+    await ctx.reply("🔥 Добро пожаловать в Flame! Добавьте меня в группу, чтобы начать общий огонёк.");
   });
+
   bot.command("help", async (ctx) => {
-    await ctx.reply("Добавьте Flame в группу или откройте Mini App, чтобы начать серию общения.");
+    await ctx.reply("Огонёк группы засчитывается, когда каждый участник, подключённый к серии, написал хотя бы одно сообщение за календарный день.");
+  });
+
+  bot.on("message", async (ctx) => {
+    const chat = ctx.chat;
+    const sender = ctx.from;
+    if (!sender || sender.is_bot) return;
+    if (chat.type !== "group" && chat.type !== "supergroup") return;
+    if ("text" in ctx.message && ctx.message.text.startsWith("/")) return;
+
+    const result = await recordMessage(prisma, {
+      chatId: String(chat.id),
+      chatKind: chat.type === "group" ? "GROUP" : "SUPERGROUP",
+      chatTitle: "title" in chat ? chat.title : undefined,
+      userId: String(sender.id),
+      username: sender.username,
+      firstName: sender.first_name
+    });
+
+    if (result.completed && !result.alreadyCounted) {
+      await ctx.reply(`🔥 Огонёк группы: ${result.currentDays} дн. Все участники отметились сегодня!`);
+    }
   });
 
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -28,18 +52,6 @@ if (token) {
       return;
     }
     try {
-      const updateId = req.body?.update_id;
-      if (typeof updateId === "number") {
-        try {
-          await prisma.telegramUpdate.create({ data: { updateId: BigInt(updateId) } });
-        } catch (error) {
-          if ((error as { code?: string }).code === "P2002") {
-            res.sendStatus(200);
-            return;
-          }
-          throw error;
-        }
-      }
       await webhookCallback(bot, "express")(req, res, next);
     } catch (error) {
       next(error);
