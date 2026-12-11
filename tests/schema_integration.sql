@@ -118,4 +118,36 @@ BEGIN
   END IF;
 END $$;
 
+DO $
+DECLARE
+  local_before DATE;
+  local_after DATE;
+  dst_hour INTEGER;
+BEGIN
+  SELECT (TIMESTAMPTZ '2026-03-28 23:30:00+00' AT TIME ZONE 'Europe/Berlin')::date,
+         (TIMESTAMPTZ '2026-03-29 00:30:00+00' AT TIME ZONE 'Europe/Berlin')::date,
+         EXTRACT(HOUR FROM (TIMESTAMPTZ '2026-03-29 01:30:00+00' AT TIME ZONE 'Europe/Berlin'))::integer
+  INTO local_before,local_after,dst_hour;
+  IF local_before <> DATE '2026-03-29' OR local_after <> DATE '2026-03-29' OR dst_hour <> 3 THEN
+    RAISE EXCEPTION 'Europe/Berlin local date or DST transition calculation failed';
+  END IF;
+END $;
+
+DO $
+DECLARE
+  ledger_id BIGINT;
+  restore_columns INTEGER;
+BEGIN
+  SELECT id INTO ledger_id FROM flame_wallet_transactions WHERE idempotency_key='ci-wallet-key-001';
+  BEGIN
+    UPDATE flame_wallet_transactions SET reason='tampered' WHERE id=ledger_id;
+    RAISE EXCEPTION 'Wallet ledger update was accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Flame wallet ledger is append-only' THEN RAISE; END IF;
+  END;
+  SELECT COUNT(*) INTO restore_columns FROM information_schema.columns
+  WHERE table_name='flame_streaks' AND column_name IN ('broken_days','broken_at');
+  IF restore_columns <> 2 THEN RAISE EXCEPTION 'Streak restore columns missing'; END IF;
+END $;
+
 ROLLBACK;
