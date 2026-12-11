@@ -607,10 +607,6 @@ static http::response<http::string_body> route(const http::request<http::string_
             const auto rate=optional_positive_env("FLAME_RESTORE_COINS_PER_DAY");
             if(rate<=0) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
             window_hours=restore_window_hours();
-            if(cost_text.empty()) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
-            std::size_t used=0; cost=std::stoll(cost_text,&used);
-            if(used!=cost_text.size() || cost<=0) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
-            window_hours=restore_window_hours();
         } catch(...) { return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})"); }
         const auto suffix=std::string("/restore");
         const auto id=path.substr(std::string("/api/groups/").size(),path.size()-std::string("/api/groups/").size()-suffix.size());
