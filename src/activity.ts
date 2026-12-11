@@ -32,28 +32,16 @@ export async function recordMessage(prisma: PrismaClient, input: ActivityInput) 
   const now = input.at ?? new Date();
 
   return prisma.$transaction(async (tx) => {
-    const chat = await tx.chat.upsert({
-      where: { telegramId: input.chatId },
-      create: {
-        telegramId: input.chatId,
-        kind: input.chatKind,
-        title: input.chatTitle,
-        timezone: input.timezone ?? process.env.DEFAULT_TIMEZONE ?? "Europe/Berlin"
-      },
-      update: { title: input.chatTitle ?? undefined }
-    });
+    const chat = await tx.chat.findUnique({ where: { telegramId: input.chatId } });
+    if (!chat) return { tracked: false as const, reason: "not_enrolled" as const };
 
-    const user = await tx.user.upsert({
-      where: { telegramId: input.userId },
-      create: { telegramId: input.userId, username: input.username, firstName: input.firstName },
-      update: { username: input.username, firstName: input.firstName }
-    });
+    const user = await tx.user.findUnique({ where: { telegramId: input.userId } });
+    if (!user) return { tracked: false as const, reason: "not_enrolled" as const };
 
-    await tx.chatMember.upsert({
-      where: { chatId_userId: { chatId: chat.id, userId: user.id } },
-      create: { chatId: chat.id, userId: user.id, eligible: true },
-      update: {}
+    const membership = await tx.chatMember.findUnique({
+      where: { chatId_userId: { chatId: chat.id, userId: user.id } }
     });
+    if (!membership?.eligible) return { tracked: false as const, reason: "not_enrolled" as const };
 
     const dayKey = localDayKey(now, chat.timezone);
     await tx.dailyActivity.upsert({
@@ -66,11 +54,15 @@ export async function recordMessage(prisma: PrismaClient, input: ActivityInput) 
       where: { chatId: chat.id, eligible: true }
     });
     const activeCount = await tx.dailyActivity.count({
-      where: { chatId: chat.id, dayKey, user: { memberships: { some: { chatId: chat.id, eligible: true } } } }
+      where: {
+        chatId: chat.id,
+        dayKey,
+        user: { memberships: { some: { chatId: chat.id, eligible: true } } }
+      }
     });
 
     if (eligibleCount < 2 || activeCount < eligibleCount) {
-      return { completed: false, dayKey, activeCount, eligibleCount };
+      return { tracked: true as const, completed: false as const, dayKey, activeCount, eligibleCount };
     }
 
     const streak = await tx.streak.upsert({
@@ -80,7 +72,10 @@ export async function recordMessage(prisma: PrismaClient, input: ActivityInput) 
     });
 
     if (streak.lastDayKey === dayKey) {
-      return { completed: true, alreadyCounted: true, dayKey, activeCount, eligibleCount, currentDays: streak.currentDays };
+      return {
+        tracked: true as const, completed: true as const, alreadyCounted: true as const,
+        dayKey, activeCount, eligibleCount, currentDays: streak.currentDays
+      };
     }
 
     const nextDays = streak.lastDayKey === previousDayKey(dayKey) ? streak.currentDays + 1 : 1;
@@ -94,6 +89,9 @@ export async function recordMessage(prisma: PrismaClient, input: ActivityInput) 
       }
     });
 
-    return { completed: true, alreadyCounted: false, dayKey, activeCount, eligibleCount, currentDays: updated.currentDays };
-  });
+    return {
+      tracked: true as const, completed: true as const, alreadyCounted: false as const,
+      dayKey, activeCount, eligibleCount, currentDays: updated.currentDays
+    };
+  }, { isolationLevel: "Serializable" });
 }
