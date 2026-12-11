@@ -45,6 +45,13 @@ def mock_state():
     with urllib.request.urlopen("http://127.0.0.1:3088/state", timeout=5) as response:
         return json.loads(response.read().decode())
 
+def mock_ready():
+    try:
+        mock_state()
+        return True
+    except urllib.error.URLError:
+        return False
+
 def main():
     env = os.environ.copy()
     env.update({
@@ -67,7 +74,7 @@ def main():
     mock = subprocess.Popen([sys.executable, os.path.join(ROOT, "tests/telegram_mock.py")], env=mock_env)
     app = None
     try:
-        time.sleep(0.5)
+        wait_until(mock_ready, "Telegram API mock readiness")
         app = subprocess.Popen([os.path.join(ROOT, "build/flame-api")], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         wait_until(ready, "backend readiness")
         assert http_get("/health")[0] == 200
