@@ -52,8 +52,9 @@ group = groups["groups"][0]
 assert group["telegramId"] == "-900000000101", group
 assert group["todayComplete"] is True, group
 assert group["flameCount"] == group["currentDays"], group
-assert group["currentDuration"] == "5 дней", group
+assert group["currentDuration"] == "0 дней", group
 assert group["bestDuration"] == "6 дней", group
+assert group["restoreFlameCount"] == 5 and group["restoreDuration"] == "5 дней", group
 assert group["restoreCost"] == 50, group
 assert group["activeTodayCount"] == 2 and group["requiredTodayCount"] == 2, group
 
