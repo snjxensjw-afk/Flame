@@ -29,13 +29,16 @@ def make_init_data(user_id: int, auth_date: int | None = None) -> str:
     return urllib.parse.urlencode(fields)
 
 
-def request(path: str, user_id: int | None = USER_ID, init_data: str | None = None, method: str = "GET"):
+def request(path: str, user_id: int | None = USER_ID, init_data: str | None = None, method: str = "GET", body=None):
     headers = {}
     if init_data is not None:
         headers["Authorization"] = "Bearer " + init_data
     elif user_id is not None:
         headers["Authorization"] = "Bearer " + make_init_data(user_id)
-    req = urllib.request.Request(BASE_URL + path, data=b"" if method == "POST" else None, headers=headers, method=method)
+    data = json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None)
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(BASE_URL + path, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=10) as response:
             return response.status, json.loads(response.read().decode())
@@ -105,7 +108,13 @@ print("Flame API integration checks passed")
 # A paid restoration is atomic, authenticated, and cannot be replayed for free.
 status, wallet_before = request("/api/wallet")
 assert status == 200 and wallet_before["balance"] == 100, (status, wallet_before)
-status, restored = request("/api/groups/-900000000101/restore", method="POST")
+status, quote = request("/api/groups/-900000000101/restore/quote")
+assert status == 200 and quote["restoredDays"] == 5 and quote["duration"] == "5 дней" and quote["coinsRequired"] == 50 and quote["canAfford"] is True and quote["requiresConfirmation"] is True, (status, quote)
+status, missing_confirmation = request("/api/groups/-900000000101/restore", method="POST")
+assert status == 400 and missing_confirmation["error"] == "confirmation_required", (status, missing_confirmation)
+status, stale_confirmation = request("/api/groups/-900000000101/restore", method="POST", body={"confirm": True, "expectedDays": 5, "expectedCost": 49})
+assert status == 409 and stale_confirmation["error"] == "quote_changed", (status, stale_confirmation)
+status, restored = request("/api/groups/-900000000101/restore", method="POST", body={"confirm": True, "expectedDays": 5, "expectedCost": 50})
 assert status == 200 and restored["restoredDays"] == 5 and restored["coinsSpent"] == 50 and restored["balance"] == 50, (status, restored)
 status, wallet_after = request("/api/wallet")
 assert status == 200 and wallet_after["balance"] == 50, (status, wallet_after)
@@ -146,7 +155,9 @@ status, groups_after_reward = request("/api/groups")
 assert status == 200 and groups_after_reward["groups"][0]["currentDays"] == 6, (status, groups_after_reward)
 
 # A failed debit must leave both the wallet and the broken streak untouched.
-status, poor_restore = request("/api/groups/-900000000102/restore", user_id=UNRELATED_USER_ID, method="POST")
+status, poor_quote = request("/api/groups/-900000000102/restore/quote", user_id=UNRELATED_USER_ID)
+assert status == 200 and poor_quote["coinsRequired"] == 50 and poor_quote["canAfford"] is False, (status, poor_quote)
+status, poor_restore = request("/api/groups/-900000000102/restore", user_id=UNRELATED_USER_ID, method="POST", body={"confirm": True, "expectedDays": 5, "expectedCost": 50})
 assert status == 402 and poor_restore["error"] == "insufficient_coins", (status, poor_restore)
 status, poor_wallet = request("/api/wallet", user_id=UNRELATED_USER_ID)
 assert status == 200 and poor_wallet["balance"] == 0, (status, poor_wallet)
