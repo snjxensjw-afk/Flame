@@ -290,7 +290,7 @@ static void deliver_support_outbox() {
     if(env("FLAME_DISABLE_TELEGRAM_OUTBOUND")=="1") return;
     try {
         pqxx::connection c(db_url()); pqxx::work tx(c);
-        auto rows=tx.exec("SELECT id,admin_telegram_id,message_text,source_chat_id,source_message_id FROM flame_support_outbox WHERE delivered_at IS NULL AND available_at<=NOW() AND (lease_until IS NULL OR lease_until<NOW()) ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 10");
+        auto rows=tx.exec("SELECT id,admin_telegram_id,message_text,source_chat_id,source_message_id FROM flame_support_outbox WHERE delivered_at IS NULL AND available_at<=NOW() AND (lease_until IS NULL OR lease_until<NOW()) ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED");
         struct Job { long long id,admin,chat,message; std::string text; };
         std::vector<Job> jobs;
         for(const auto& row:rows) {
