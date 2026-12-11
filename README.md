@@ -54,6 +54,7 @@ Copy `.env.example` to `.env` for local work and configure:
 - `FLAME_RESTORE_COST` — positive Flame Coin price; required to enable restoration
 - `FLAME_RESTORE_WINDOW_HOURS` — restoration period after expiry (defaults to 24)
 - `FLAME_DAILY_REWARD_COINS` — optional reward per eligible participant after daily group completion
+- `DEFAULT_TIMEZONE` — IANA timezone for newly registered groups (defaults to `Europe/Berlin`)
 - `PORT` — HTTP port (defaults to 3000)
 
 The C++ service applies the initial SQL schema on startup and configures the Telegram webhook automatically when `BOT_TOKEN`, `PUBLIC_API_URL` and `TELEGRAM_WEBHOOK_SECRET` are set.
@@ -77,7 +78,9 @@ docker run --env-file .env -p 3000:3000 flame-api
 
 ## Render deployment
 
-Deploy the Blueprint in `render.yaml`. Configure `BOT_TOKEN`, `WEBAPP_URL`, `PUBLIC_API_URL`, and `SUPPORT_ADMIN_IDS`. Render generates `TELEGRAM_WEBHOOK_SECRET`. The service sets the webhook on startup.
+Deploy the Blueprint in `render.yaml`. Configure `BOT_TOKEN`, `WEBAPP_URL`, `PUBLIC_API_URL`, `SUPPORT_ADMIN_IDS`, and the chosen coin economy values. Render generates `TELEGRAM_WEBHOOK_SECRET`. The service sets the webhook on startup. GitHub checks must pass before Render auto-deploys.
+
+**Important:** the current Blueprint uses Render Free plans for initial testing only. Render Free Postgres expires 30 days after creation and does not provide backups; Free web services also spin down after inactivity. Upgrade the database and web service to suitable paid plans before a real public launch.
 
 ## Not production-ready yet
 
