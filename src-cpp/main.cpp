@@ -264,12 +264,7 @@ static void handle_group_message(const json& message) {
     tx.commit();
     send_message(chat_id,"🔥 Огонёк группы: "+std::to_string(next)+" дн. Все участники отметились сегодня!");
 }
-static void process_update(const json& update) {
-    const auto update_id=update.value("update_id",0LL);
-    pqxx::connection conn(db_url()); pqxx::work tx(conn);
-    try { tx.exec_params("INSERT INTO flame_telegram_updates(update_id) VALUES($1)",update_id); }
-    catch(const pqxx::unique_violation&) { tx.abort(); return; }
-    tx.commit();
+static void process_update_body(const json& update) {
     if(update.contains("callback_query")) {
         const auto cb=update["callback_query"]; const auto data=cb.value("data",std::string{});
         const auto from=cb.value("from",json::object()); const auto user_id=from.value("id",0LL);
@@ -328,6 +323,21 @@ static void process_update(const json& update) {
         handle_group_message(message);
     }
 }
+
+static void process_update(const json& update) {
+    const auto update_id=update.value("update_id",0LL);
+    pqxx::connection conn(db_url());
+    pqxx::work tx(conn);
+    // Keep the update locked until its side effects finish. A crash before commit
+    // leaves no dedupe row, so Telegram can safely retry the webhook.
+    tx.exec_params("SELECT pg_advisory_xact_lock($1)",update_id);
+    const auto seen=tx.exec_params("SELECT 1 FROM flame_telegram_updates WHERE update_id=$1",update_id);
+    if(!seen.empty()) { tx.commit(); return; }
+    process_update_body(update);
+    tx.exec_params("INSERT INTO flame_telegram_updates(update_id) VALUES($1)",update_id);
+    tx.commit();
+}
+
 static void expire_streaks() {
     try {
         pqxx::connection c(db_url()); pqxx::work tx(c);
