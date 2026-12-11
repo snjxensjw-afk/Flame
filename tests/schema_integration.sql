@@ -151,3 +151,19 @@ BEGIN
 END $flame$;
 
 ROLLBACK;
+
+DO $flame$
+BEGIN
+  IF to_regclass('flame_support_outbox') IS NULL THEN
+    RAISE EXCEPTION 'Support outbox table is missing';
+  END IF;
+  IF to_regclass('flame_support_outbox_pending_idx') IS NULL THEN
+    RAISE EXCEPTION 'Support outbox pending index is missing';
+  END IF;
+  IF to_regclass('flame_support_ticket_messages') IS NULL THEN
+    RAISE EXCEPTION 'Support ticket messages table is missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='flame_support_tickets' AND column_name='closed_at') THEN
+    RAISE EXCEPTION 'Support closed_at column is missing';
+  END IF;
+END $flame$;
