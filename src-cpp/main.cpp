@@ -104,7 +104,8 @@ static void db_migrate() {
         {1, "migrations/001_initial.sql"},
         {2, "migrations/002_member_daily_eligibility.sql"},
         {3, "migrations/003_support_rate_limit_index.sql"},
-        {4, "migrations/004_telegram_update_retention_index.sql"}
+        {4, "migrations/004_telegram_update_retention_index.sql"},
+        {5, "migrations/005_support_update_idempotency.sql"}
     };
     for (const auto& [version, path] : migrations) {
         auto applied=tx.exec_params("SELECT 1 FROM flame_schema_migrations WHERE version=$1",version);
@@ -189,7 +190,7 @@ static long long wallet_adjust(pqxx::work& tx, long long user_id, long long delt
 }
 
 static std::string text_or_empty(const json& obj,const char* key) { return obj.contains(key)&&obj[key].is_string()?obj[key].get<std::string>():""; }
-static void handle_support_message(const json& message) {
+static void handle_support_message(const json& message, long long telegram_update_id) {
     const auto from=message.value("from",json::object());
     const auto chat=message.value("chat",json::object());
     if (!from.contains("id") || !chat.contains("id")) return;
@@ -209,10 +210,19 @@ static void handle_support_message(const json& message) {
         send_message(user_id,"⏳ Обращение уже недавно отправлено. Подожди минуту перед следующим сообщением в поддержку.");
         return;
     }
-    auto ticket=tx.exec_params1("INSERT INTO flame_support_tickets(user_id,message) VALUES($1,$2) RETURNING id",internal_user_id,message_text);
+    auto ticket=tx.exec_params(
+        "INSERT INTO flame_support_tickets(user_id,message,telegram_update_id) VALUES($1,$2,$3) "
+        "ON CONFLICT (telegram_update_id) DO NOTHING RETURNING id",
+        internal_user_id,message_text,telegram_update_id);
+    if(ticket.empty()) {
+        // Telegram retried an update after the ticket was already persisted.
+        tx.exec_params("UPDATE flame_users SET awaiting_support=FALSE WHERE id=$1",internal_user_id);
+        tx.commit();
+        return;
+    }
     tx.exec_params("UPDATE flame_users SET awaiting_support=FALSE WHERE id=$1",internal_user_id);
     tx.commit();
-    const auto ticket_id=ticket["id"].as<long long>();
+    const auto ticket_id=ticket[0]["id"].as<long long>();
     const auto admins=parse_query("ids="+env("SUPPORT_ADMIN_IDS"))["ids"];
     std::stringstream ids(admins); std::string admin;
     while(std::getline(ids,admin,',')) {
@@ -297,7 +307,7 @@ static void process_update_body(const json& update) {
             send_message(chat_id,"Обращение отменено. Если понадобится помощь, нажми «Поддержка» ещё раз.");
         } else if(txt=="/help") {
             send_message(chat_id,"Flame помогает поддерживать серии активности с друзьями. Нажми кнопку «Поддержка», если нужна помощь.",main_keyboard());
-        } else if(u["awaiting_support"].as<bool>()) handle_support_message(message);
+        } else if(u["awaiting_support"].as<bool>()) handle_support_message(message, update.value("update_id",0LL));
         else if(!txt.empty() && txt[0]!='/') send_message(chat_id,"Привет! Нажми /start, чтобы открыть меню Flame.");
         return;
     }
