@@ -30,5 +30,7 @@ services:
         sync: false
       - key: FLAME_RESTORE_WINDOW_HOURS
         value: "24"
+      - key: FLAME_DAILY_REWARD_COINS
+        sync: false
       - key: DEFAULT_TIMEZONE
         value: Europe/Berlin
