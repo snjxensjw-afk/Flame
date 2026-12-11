@@ -1,38 +1,74 @@
 # Flame 🔥
 
-Telegram group streak bot. The current development focus is backend logic; the Mini App is only a placeholder and is not being expanded yet.
+Flame is a Telegram activity-streak bot. The active backend is being implemented in **C++20**. The Telegram Mini App remains a separate web client and is not the current development focus.
 
-## Current backend behavior
-- A person explicitly joins a group streak with `/join`; `/leave` opts out.
-- Only opted-in participants count toward that group's daily streak.
-- Every enrolled participant must send at least one non-command message per local calendar day.
-- Duplicate Telegram webhook update IDs are ignored.
-- Chat timezone is stored in the database; new chats default to `Europe/Berlin`.
-- An hourly Render cron worker marks a streak broken after a full missed calendar day.
-- `/status` reports the current streak and enrolled participant count.
+## Active architecture
 
-## Telegram limitations and setup
-- This Bot API implementation tracks groups and supergroups only. It does not read arbitrary private DMs.
-- Telegram bots must be able to receive ordinary group messages. For group-wide tracking, disable Privacy Mode for the bot via BotFather (or grant appropriate admin permissions), then re-add the bot if Telegram requires it.
-- Members must use `/join` to opt in. This avoids silently enrolling every person who ever sends a message.
-- Telegram `/start` creates or updates the Flame profile using the real Telegram ID, username, first name and last name; no separate anonymous account is created.\n- Mini App identity is verified server-side from Telegram `initData` at `GET /api/me` (send it as a Bearer token). Expired or invalid data is rejected.\n- The support button stores a support ticket and forwards it to Telegram IDs listed in `SUPPORT_ADMIN_IDS` (comma-separated). If the list is empty, the ticket is still saved in the database.\n- Draft legal pages are served at `/legal/terms` and `/legal/privacy`. They are placeholders and must be reviewed and completed by the project owner before public launch.\n- The Mini App interface is not being expanded until backend work is complete.
+- C++20 HTTP backend using Boost.Beast
+- PostgreSQL with libpqxx
+- Telegram Bot API using libcurl
+- Telegram Mini App authentication using server-side HMAC verification of Telegram `initData`
+- Docker deployment on Render
+- SQL schema managed from `migrations/`
 
-## Stack
-- Node.js 20+
-- TypeScript + Express + grammY
-- PostgreSQL + Prisma
-- Render web service and hourly cron worker
+The older TypeScript/Prisma scaffold remains in the repository as legacy material; it is not used by the active Render deployment or C++ CI build.
 
-## Local development
-1. Copy `.env.example` to `.env`.
-2. Set `DATABASE_URL`, `BOT_TOKEN`, and `TELEGRAM_WEBHOOK_SECRET`.
-3. Install dependencies: `npm install`.
-4. Generate Prisma client: `npm run db:generate`.
-5. Apply the early development schema: `npm run db:migrate`.
-6. Start the API: `npm run dev`.
+## Implemented in the C++ backend
 
-## Deployment
-Deploy the Render Blueprint from `render.yaml`. Configure Telegram's webhook URL as `https://YOUR_API_HOST/telegram/webhook`, using the generated `TELEGRAM_WEBHOOK_SECRET`. Set `WEBAPP_URL` to the hosted Mini App URL, `PUBLIC_API_URL` to the public API origin, and `SUPPORT_ADMIN_IDS` to a comma-separated list of trusted admin Telegram numeric IDs.
+- `/start` creates/updates a Flame profile using the user's real Telegram ID, name and username.
+- No separate anonymous Flame account is needed.
+- The start menu includes Mini App entry (when `WEBAPP_URL` is configured), support, rules and privacy links.
+- `/api/me` validates Telegram Mini App `initData` and returns the signed-in profile.
+- `/api/profile/{telegram_id}` returns a registered user's public Telegram profile fields after Telegram init-data verification.
+- Group streak participation through `/join`, `/leave` and `/status`.
+- Daily activity is counted only for opted-in members. The day boundary uses each chat's configured timezone.
+- Duplicate Telegram update IDs are rejected.
+- Support messages are stored as tickets and forwarded to the numeric Telegram IDs in `SUPPORT_ADMIN_IDS`.
+- The expiry worker runs inside the C++ service.
+- Draft pages are served at `/legal/terms` and `/legal/privacy`.
+
+## Telegram limitations
+
+- Telegram bots cannot read arbitrary private conversations between two people. Private profile linking and Mini App identity are supported, but personal-chat streak tracking requires a Telegram-supported integration that explicitly delivers those messages.
+- Group tracking requires the bot to receive ordinary group messages. Configure bot privacy settings in BotFather or grant the required group permissions, then add/re-add the bot if Telegram asks.
+- Members must explicitly opt in with `/join`.
+- A friend profile can be looked up only after that person has registered with Flame at least once. If they have no Telegram username, their profile link uses their Telegram ID deep link.
+
+## Environment
+
+Copy `.env.example` to `.env` for local work and configure:
+
+- `DATABASE_URL` — PostgreSQL connection URI
+- `BOT_TOKEN` — token from BotFather
+- `TELEGRAM_WEBHOOK_SECRET` — secret token for Telegram webhook verification
+- `PUBLIC_API_URL` — public HTTPS origin of the API, without a trailing slash
+- `WEBAPP_URL` — hosted Mini App URL
+- `SUPPORT_ADMIN_IDS` — comma-separated numeric Telegram IDs of support admins
+- `PORT` — HTTP port (defaults to 3000)
+
+The C++ service applies the initial SQL schema on startup and configures the Telegram webhook automatically when `BOT_TOKEN`, `PUBLIC_API_URL` and `TELEGRAM_WEBHOOK_SECRET` are set.
+
+## Local build
+
+Requirements: CMake, a C++20 compiler, Boost.System, OpenSSL, libcurl, libpqxx, PostgreSQL client libraries, and nlohmann-json.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+./build/flame-api
+```
+
+Or build/run with Docker:
+
+```bash
+docker build -t flame-api .
+docker run --env-file .env -p 3000:3000 flame-api
+```
+
+## Render deployment
+
+Deploy the Blueprint in `render.yaml`. Configure `BOT_TOKEN`, `WEBAPP_URL`, `PUBLIC_API_URL`, and `SUPPORT_ADMIN_IDS`. Render generates `TELEGRAM_WEBHOOK_SECRET`. The service sets the webhook on startup.
 
 ## Not production-ready yet
-Flame still needs automated tests, durable and reviewed SQL migrations, race-condition retry handling, complete participant removal handling, Flame Coins earning/spending and restoration flows, Telegram Mini App init-data validation, and operational monitoring. The current `db:push` command is for early development only; do not use it as a long-term production migration strategy.
+
+The C++ migration is underway and must pass CI before deployment. Automated integration tests, support reply/closure commands, coin earning/spending and streak restoration, data export/deletion workflows, rate limiting, robust migration versioning, and final legal review remain to be completed. The legal pages are drafts, not legal advice or final privacy disclosures.
