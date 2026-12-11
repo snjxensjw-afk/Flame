@@ -27,7 +27,10 @@ The older TypeScript/Prisma scaffold remains in the repository as legacy materia
 - Telegram webhook updates are deduplicated only after successful processing, so failed processing can be retried; old deduplication records are pruned after seven days.
 - Support tickets are rate-limited per user to one per minute.
 - Support messages are stored as tickets and forwarded to the numeric Telegram IDs in `SUPPORT_ADMIN_IDS`.
-- The expiry worker runs inside the C++ service.
+- The expiry worker runs inside the C++ service and records the broken streak length/timestamp for restoration.
+- Paid group streak restoration is exposed as POST /api/groups/{telegram_id}/restore; it is available only to an active member and only while the configured restoration window is open.
+- Wallet changes use a transaction-scoped idempotency key and an append-only ledger. Reusing a key with different parameters is rejected.
+- The restoration price is configured with FLAME_RESTORE_COST (positive integer); FLAME_RESTORE_WINDOW_HOURS defaults to 24 and is limited to 1–168 hours. Restoration stays disabled until a price is explicitly configured.
 - Draft pages are served at `/legal/terms` and `/legal/privacy`.
 
 ## Telegram limitations
@@ -47,6 +50,8 @@ Copy `.env.example` to `.env` for local work and configure:
 - `PUBLIC_API_URL` — public HTTPS origin of the API, without a trailing slash
 - `WEBAPP_URL` — hosted Mini App URL
 - `SUPPORT_ADMIN_IDS` — comma-separated numeric Telegram IDs of support admins
+- `FLAME_RESTORE_COST` — positive Flame Coin price; required to enable restoration
+- `FLAME_RESTORE_WINDOW_HOURS` — restoration period after expiry (defaults to 24)
 - `PORT` — HTTP port (defaults to 3000)
 
 The C++ service applies the initial SQL schema on startup and configures the Telegram webhook automatically when `BOT_TOKEN`, `PUBLIC_API_URL` and `TELEGRAM_WEBHOOK_SECRET` are set.
@@ -74,4 +79,4 @@ Deploy the Blueprint in `render.yaml`. Configure `BOT_TOKEN`, `WEBAPP_URL`, `PUB
 
 ## Not production-ready yet
 
-The C++ migration is underway and must pass CI before deployment. Expanded end-to-end integration tests, support reply/closure commands, coin earning/spending and streak restoration, data export/deletion workflows, and final legal review remain to be completed. The legal pages are drafts, not legal advice or final privacy disclosures.
+The C++ migration is underway and must pass CI before deployment. Expanded end-to-end integration tests, support reply/closure commands, coin earning rules, data export/deletion workflows, and final legal review remain to be completed. The legal pages are drafts, not legal advice or final privacy disclosures.
