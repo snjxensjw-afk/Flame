@@ -418,7 +418,7 @@ static http::response<http::string_body> route(const http::request<http::string_
         try {
             auto id=path.substr(std::string("/api/profile/").size()); if(id.empty()||!std::all_of(id.begin(),id.end(),[](unsigned char ch){ return std::isdigit(ch)!=0; })) return response(http::status::bad_request,R"({"error":"invalid_id"})");
             pqxx::connection c(db_url()); pqxx::read_transaction tx(c);
-            auto r=tx.exec_params("SELECT telegram_id::text,username,first_name,last_name FROM flame_users WHERE telegram_id=$1",std::stoll(id));
+            auto r=tx.exec_params("SELECT target.telegram_id::text,target.username,target.first_name,target.last_name FROM flame_users target WHERE target.telegram_id=$1 AND EXISTS (SELECT 1 FROM flame_members requester_member JOIN flame_members target_member ON target_member.chat_id=requester_member.chat_id WHERE requester_member.user_id=(SELECT id FROM flame_users WHERE telegram_id=$2) AND target_member.user_id=target.id AND requester_member.eligible=TRUE AND target_member.eligible=TRUE)",std::stoll(id),tg["id"].get<long long>());
             if(r.empty()) return response(http::status::not_found,R"({"error":"not_found"})");
             json out={{"telegramId",r[0]["telegram_id"].as<std::string>()},{"firstName",r[0]["first_name"].as<std::string>()},{"telegramUrl",r[0]["username"].is_null()?"tg://user?id="+id:"https://t.me/"+r[0]["username"].as<std::string>()}};
             if(!r[0]["username"].is_null()) out["username"]=r[0]["username"].as<std::string>();
