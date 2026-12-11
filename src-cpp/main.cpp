@@ -349,8 +349,14 @@ static void expire_streaks() {
         tx.commit();
     } catch(const std::exception& e) { std::cerr << "Expiry worker error: " << e.what() << std::endl; }
 }
+static std::string url_origin(const std::string& url) {
+    const auto scheme=url.find("://");
+    if(scheme==std::string::npos) return {};
+    const auto end=url.find('/',scheme+3);
+    return url.substr(0,end);
+}
 static http::response<http::string_body> response(http::status status,const std::string& body,const std::string& type="application/json") {
-    http::response<http::string_body> res{status,11}; res.set(http::field::content_type,type); res.set(http::field::access_control_allow_origin,"*"); res.set(http::field::access_control_allow_headers,"authorization,content-type"); res.set(http::field::access_control_allow_methods,"GET,POST,OPTIONS");
+    http::response<http::string_body> res{status,11}; res.set(http::field::content_type,type); res.set(http::field::access_control_allow_headers,"authorization,content-type"); res.set(http::field::access_control_allow_methods,"GET,POST,OPTIONS");
     res.set(http::field::cache_control,"no-store");
     res.set("X-Content-Type-Options","nosniff");
     res.set("Referrer-Policy","no-referrer");
@@ -449,7 +455,15 @@ static void serve(tcp::socket socket) {
         parser.body_limit(1024 * 1024);
         http::read(socket,buffer,parser);
         auto req=parser.release();
-        auto res=route(req); http::write(socket,res);
+        auto res=route(req);
+        const auto origin_view=req[http::field::origin];
+        const std::string request_origin(origin_view.data(),origin_view.size());
+        const auto allowed_origin=url_origin(env("WEBAPP_URL"));
+        if(!request_origin.empty() && !allowed_origin.empty() && request_origin==allowed_origin) {
+            res.set(http::field::access_control_allow_origin,allowed_origin);
+            res.set(http::field::vary,"Origin");
+        }
+        http::write(socket,res);
         beast::error_code ec; socket.shutdown(tcp::socket::shutdown_send,ec);
     } catch(const std::exception& e) { std::cerr<<"HTTP error: "<<e.what()<<std::endl; }
 }
