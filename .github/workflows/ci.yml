@@ -78,7 +78,7 @@ jobs:
           ON CONFLICT DO NOTHING;
           INSERT INTO flame_members (chat_id,user_id,eligible,eligible_from_day)
           SELECT ch.id,u.id,TRUE,CURRENT_DATE FROM flame_chats ch CROSS JOIN flame_users u
-          WHERE ch.telegram_id=-900000000102 AND u.telegram_id=900000000102
+          WHERE ch.telegram_id=-900000000102 AND u.telegram_id=900000000103
           ON CONFLICT (chat_id,user_id) DO UPDATE SET eligible=TRUE,eligible_from_day=CURRENT_DATE;
           INSERT INTO flame_streaks (chat_id,current_days,best_days,last_day_key,status)
           SELECT id,4,6,CURRENT_DATE,'ACTIVE' FROM flame_chats WHERE telegram_id=-900000000101
