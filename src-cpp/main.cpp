@@ -195,6 +195,13 @@ static void handle_support_message(const json& message) {
             auto aid=std::stoll(admin);
             std::string summary="📩 Обращение #"+std::to_string(ticket_id)+"\nОт: "+text_or_empty(from,"first_name")+" "+text_or_empty(from,"last_name")+"\nTelegram ID: "+std::to_string(user_id)+"\nUsername: "+(text_or_empty(from,"username").empty()?"не указан":"@"+text_or_empty(from,"username"))+"\n\n"+message_text;
             send_message(aid,summary);
+            if (message.contains("message_id")) {
+                auto copied=telegram_call("copyMessage",{
+                    {"chat_id",aid},{"from_chat_id",chat["id"]},{"message_id",message["message_id"]}
+                });
+                if (!copied.value("ok",false))
+                    std::cerr<<"Support copyMessage failed: "<<copied.dump()<<std::endl;
+            }
         } catch (...) {}
     }
     send_message(user_id,admins.empty()?"✅ Обращение сохранено. Команда поддержки ещё не подключена.":"✅ Обращение передано поддержке.");
@@ -260,6 +267,11 @@ static void process_update(const json& update) {
         t.commit();
         if(txt=="/start") {
             send_message(chat_id,"🔥 Привет, "+text_or_empty(from,"first_name")+"! Это Flame — бот, который помогает поддерживать огоньки активности с друзьями. Общайтесь каждый день, сохраняйте серию и открывайте достижения. Приглашай друзей и следи, чтобы ваш огонёк не погас!",main_keyboard());
+        } else if(txt=="/cancel" && u["awaiting_support"].as<bool>()) {
+            pqxx::connection cc(db_url()); pqxx::work ct(cc);
+            ct.exec_params("UPDATE flame_users SET awaiting_support=FALSE WHERE telegram_id=$1",from["id"].get<long long>());
+            ct.commit();
+            send_message(chat_id,"Обращение отменено. Если понадобится помощь, нажми «Поддержка» ещё раз.");
         } else if(txt=="/help") {
             send_message(chat_id,"Flame помогает поддерживать серии активности с друзьями. Нажми кнопку «Поддержка», если нужна помощь.",main_keyboard());
         } else if(u["awaiting_support"].as<bool>()) handle_support_message(message);
