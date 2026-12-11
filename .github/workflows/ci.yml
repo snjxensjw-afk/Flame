@@ -51,6 +51,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f migrations/004_telegram_update_retention_index.sql
           psql -v ON_ERROR_STOP=1 -f migrations/005_support_update_idempotency.sql
           psql -v ON_ERROR_STOP=1 -f migrations/005_support_update_idempotency.sql
+          psql -v ON_ERROR_STOP=1 -f migrations/006_streak_restore_and_wallet_safety.sql
+          psql -v ON_ERROR_STOP=1 -f migrations/006_streak_restore_and_wallet_safety.sql
       - name: Verify PostgreSQL constraints and wallet idempotency
         run: psql -v ON_ERROR_STOP=1 -f tests/schema_integration.sql
       - name: Seed authenticated API integration fixtures
@@ -94,7 +96,7 @@ jobs:
           grep -qi "access-control-allow-origin: https://mini.example" /tmp/allowed-headers
           curl --silent -D /tmp/blocked-headers -o /dev/null -H "Origin: https://attacker.example" http://127.0.0.1:3099/health
           if grep -qi "access-control-allow-origin" /tmp/blocked-headers; then echo "Untrusted origin received CORS access"; exit 1; fi
-          psql -v ON_ERROR_STOP=1 -c "SELECT version FROM flame_schema_migrations WHERE version=5" | grep -q 5
+          psql -v ON_ERROR_STOP=1 -c "SELECT version FROM flame_schema_migrations WHERE version=6" | grep -q 6
           BOT_TOKEN="ci-test-token" python3 tests/api_integration.py
       - name: Build production Docker image
         run: docker build -t flame-api:ci .
