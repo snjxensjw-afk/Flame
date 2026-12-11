@@ -141,7 +141,7 @@ status, groups_after_reward = request("/api/groups")
 assert status == 200 and groups_after_reward["groups"][0]["currentDays"] == 6, (status, groups_after_reward)
 
 # A failed debit must leave both the wallet and the broken streak untouched.
-status, poor_restore = request("/api/groups/-900000000102/restore", user_id=SHARED_USER_ID, method="POST")
+status, poor_restore = request("/api/groups/-900000000102/restore", user_id=UNRELATED_USER_ID, method="POST")
 assert status == 402 and poor_restore["error"] == "insufficient_coins", (status, poor_restore)
-status, poor_wallet = request("/api/wallet", user_id=SHARED_USER_ID)
-assert status == 200 and poor_wallet["balance"] == 5, (status, poor_wallet)
+status, poor_wallet = request("/api/wallet", user_id=UNRELATED_USER_ID)
+assert status == 200 and poor_wallet["balance"] == 0, (status, poor_wallet)
