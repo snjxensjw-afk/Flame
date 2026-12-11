@@ -48,7 +48,7 @@ Copy `.env.example` to `.env` for local work and configure:
 - `DATABASE_URL` — PostgreSQL connection URI
 - `BOT_TOKEN` — token from BotFather
 - `TELEGRAM_WEBHOOK_SECRET` — secret token for Telegram webhook verification
-- `PUBLIC_API_URL` — public HTTPS origin of the API, without a trailing slash
+- `PUBLIC_API_URL` — optional public HTTPS origin override; on Render the service automatically uses `RENDER_EXTERNAL_URL`
 - `WEBAPP_URL` — hosted Mini App URL
 - `SUPPORT_ADMIN_IDS` — comma-separated numeric Telegram IDs of support admins
 - `FLAME_RESTORE_COINS_PER_DAY` — restoration price per interrupted streak day (default 10 Flame Coins)
@@ -59,7 +59,7 @@ Copy `.env.example` to `.env` for local work and configure:
 - `DEFAULT_TIMEZONE` — IANA timezone for newly registered groups (defaults to `Europe/Berlin`)
 - `PORT` — HTTP port (defaults to 3000)
 
-The C++ service applies pending versioned SQL migrations on startup and configures the Telegram webhook automatically when `BOT_TOKEN`, `PUBLIC_API_URL` and `TELEGRAM_WEBHOOK_SECRET` are set. `/health` checks process availability; `/ready` also checks PostgreSQL connectivity.
+The C++ service applies pending versioned SQL migrations on startup and configures the Telegram webhook automatically when `BOT_TOKEN`, a public service URL and `TELEGRAM_WEBHOOK_SECRET` are set. On Render, the public URL is read from Render's `RENDER_EXTERNAL_URL`; `PUBLIC_API_URL` is only an override. `/health` checks process availability; `/ready` also checks PostgreSQL connectivity.
 
 ## Local build
 
@@ -84,6 +84,8 @@ Deploy the Blueprint in `render.yaml`. Configure `BOT_TOKEN`, `WEBAPP_URL`, `PUB
 
 **Important:** the current Blueprint uses Render Free plans for initial testing only. Render Free Postgres expires 30 days after creation and does not provide backups; Free web services also spin down after inactivity. Upgrade the database and web service to suitable paid plans before a real public launch.
 
-## Not production-ready yet
+## Release readiness
 
-The C++ migration is underway and must pass CI before deployment. Expanded end-to-end integration tests, coin earning rules, data export/deletion workflows, and final legal review remain to be completed. The legal pages are drafts, not legal advice or final privacy disclosures.
+The backend CI covers C++ compilation, repeatable PostgreSQL migrations, wallet constraints/idempotency, restore quote and confirmed debit behavior, Telegram webhook authentication, support delivery retry after a simulated Telegram outage, admin replies and ticket closure, queued notification delivery after a process restart, and production Docker image construction. A green CI run is required before Render auto-deploys.
+
+The Render Blueprint is configured for an initial test deployment using Free plans. Free Postgres expires after 30 days and does not provide backups; Free web services can spin down after inactivity. Do not use this configuration as the long-term production data tier. Legal pages are still drafts, and data export/deletion workflows and final legal review remain before public launch.
