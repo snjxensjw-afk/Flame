@@ -102,7 +102,8 @@ static void db_migrate() {
     const std::vector<std::pair<int,std::string>> migrations = {
         {1, "migrations/001_initial.sql"},
         {2, "migrations/002_member_daily_eligibility.sql"},
-        {3, "migrations/003_support_rate_limit_index.sql"}
+        {3, "migrations/003_support_rate_limit_index.sql"},
+        {4, "migrations/004_telegram_update_retention_index.sql"}
     };
     for (const auto& [version, path] : migrations) {
         auto applied=tx.exec_params("SELECT 1 FROM flame_schema_migrations WHERE version=$1",version);
@@ -342,6 +343,7 @@ static void expire_streaks() {
     try {
         pqxx::connection c(db_url()); pqxx::work tx(c);
         tx.exec("UPDATE flame_streaks s SET status='BROKEN',current_days=0 FROM flame_chats ch WHERE ch.id=s.chat_id AND s.last_day_key < ((NOW() AT TIME ZONE ch.timezone)::date - 1) AND s.status='ACTIVE'");
+        tx.exec("DELETE FROM flame_telegram_updates WHERE received_at < NOW() - INTERVAL '7 days'");
         tx.commit();
     } catch(const std::exception& e) { std::cerr << "Expiry worker error: " << e.what() << std::endl; }
 }
