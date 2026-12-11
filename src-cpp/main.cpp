@@ -160,6 +160,7 @@ static json telegram_call(const std::string& method, const json& payload) {
     try { return json::parse(response); } catch (...) { return json{{"ok",false},{"description","Invalid Telegram response"}}; }
 }
 static void send_message(long long chat_id, const std::string& text, const json& markup=json::object()) {
+    if(env("FLAME_DISABLE_TELEGRAM_OUTBOUND")=="1") return;
     json payload={{"chat_id",chat_id},{"text",text}};
     if (!markup.empty()) payload["reply_markup"]=markup;
     auto result=telegram_call("sendMessage",payload);
