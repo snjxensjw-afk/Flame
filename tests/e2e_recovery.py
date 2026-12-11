@@ -29,8 +29,17 @@ def http_get(path, origin=None):
     if origin:
         headers["Origin"] = origin
     request = urllib.request.Request(BASE_URL + path, headers=headers)
-    with urllib.request.urlopen(request, timeout=5) as response:
-        return response.status, response.headers
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return response.status, response.headers
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers
+
+def ready():
+    try:
+        return http_get("/ready")[0] == 200
+    except (urllib.error.URLError, TimeoutError, ConnectionError):
+        return False
 
 def main():
     env = os.environ.copy()
@@ -56,7 +65,7 @@ def main():
     try:
         time.sleep(0.5)
         app = subprocess.Popen([os.path.join(ROOT, "build/flame-api")], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        wait_until(lambda: http_get("/ready")[0] == 200, "backend readiness")
+        wait_until(ready, "backend readiness")
         assert http_get("/health")[0] == 200
         assert http_get("/ready")[0] == 200
         _, allowed_headers = http_get("/health", "https://mini.example")
@@ -85,7 +94,7 @@ def main():
         app.terminate()
         app.wait(timeout=15)
         app = subprocess.Popen([os.path.join(ROOT, "build/flame-api")], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        wait_until(lambda: http_get("/ready")[0] == 200, "readiness after restart")
+        wait_until(ready, "readiness after restart")
         assert http_get("/health")[0] == 200
         wait_until(
             lambda: sql("SELECT COUNT(*) FROM flame_support_user_outbox WHERE message_text='restart-pending-test' AND delivered_at IS NOT NULL") == "1",
