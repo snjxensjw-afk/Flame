@@ -247,7 +247,7 @@ static void handle_support_message(const json& message, long long telegram_updat
     const auto user_id=from["id"].get<long long>();
     const auto message_text=message.contains("text")?message["text"].get<std::string>():"[Пользователь отправил не текстовое сообщение]";
     pqxx::connection conn(db_url()); pqxx::work tx(conn);
-    auto user=tx.exec_params1("SELECT id,awaiting_support FROM flame_users WHERE telegram_id=$1",user_id);
+    auto user=tx.exec_params1("SELECT id,awaiting_support FROM flame_users WHERE telegram_id=$1 FOR UPDATE",user_id);
     if (!user["awaiting_support"].as<bool>()) { tx.commit(); return; }
     const auto internal_user_id=user["id"].as<long long>();
     tx.exec_params("SELECT pg_advisory_xact_lock($1)",internal_user_id);
