@@ -105,7 +105,8 @@ static void db_migrate() {
         {2, "migrations/002_member_daily_eligibility.sql"},
         {3, "migrations/003_support_rate_limit_index.sql"},
         {4, "migrations/004_telegram_update_retention_index.sql"},
-        {5, "migrations/005_support_update_idempotency.sql"}
+        {5, "migrations/005_support_update_idempotency.sql"},
+        {6, "migrations/006_streak_restore_and_wallet_safety.sql"}
     };
     for (const auto& [version, path] : migrations) {
         auto applied=tx.exec_params("SELECT 1 FROM flame_schema_migrations WHERE version=$1",version);
@@ -171,10 +172,11 @@ static long long wallet_adjust(pqxx::work& tx, long long user_id, long long delt
     if (delta == 0 || reason.empty() || idempotency_key.empty() || idempotency_key.size() > 160)
         throw std::invalid_argument("Invalid wallet transaction");
     tx.exec_params("SELECT pg_advisory_xact_lock(hashtext($1))", idempotency_key);
-    auto previous = tx.exec_params("SELECT user_id,delta,balance_after FROM flame_wallet_transactions WHERE idempotency_key=$1", idempotency_key);
+    auto previous = tx.exec_params("SELECT user_id,delta,reason,balance_after FROM flame_wallet_transactions WHERE idempotency_key=$1", idempotency_key);
     if (!previous.empty()) {
         if (previous[0]["user_id"].as<long long>() != user_id ||
-            previous[0]["delta"].as<long long>() != delta)
+            previous[0]["delta"].as<long long>() != delta ||
+            previous[0]["reason"].as<std::string>() != reason)
             throw std::runtime_error("Idempotency key reused with different wallet operation");
         return previous[0]["balance_after"].as<long long>();
     }
@@ -355,7 +357,7 @@ static void process_update(const json& update) {
 static void expire_streaks() {
     try {
         pqxx::connection c(db_url()); pqxx::work tx(c);
-        tx.exec("UPDATE flame_streaks s SET status='BROKEN',current_days=0 FROM flame_chats ch WHERE ch.id=s.chat_id AND s.last_day_key < ((NOW() AT TIME ZONE ch.timezone)::date - 1) AND s.status='ACTIVE'");
+        tx.exec("UPDATE flame_streaks s SET status='BROKEN',broken_days=GREATEST(s.current_days,s.broken_days),broken_at=COALESCE(s.broken_at,NOW()),current_days=0 FROM flame_chats ch WHERE ch.id=s.chat_id AND s.last_day_key < ((NOW() AT TIME ZONE ch.timezone)::date - 1) AND s.status='ACTIVE'");
         tx.exec("DELETE FROM flame_telegram_updates WHERE received_at < NOW() - INTERVAL '7 days'");
         tx.commit();
     } catch(const std::exception& e) { std::cerr << "Expiry worker error: " << e.what() << std::endl; }
@@ -506,6 +508,64 @@ static http::response<http::string_body> route(const http::request<http::string_
         } catch(const std::exception& e) {
             std::cerr<<"Group members API error: "<<e.what()<<std::endl;
             return response(http::status::internal_server_error,R"({"error":"group_members_error"})");
+        }
+    }
+
+    if(path.rfind("/api/groups/",0)==0 &&
+       path.size()>std::string("/api/groups/").size()+std::string("/restore").size() &&
+       path.substr(path.size()-std::string("/restore").size())=="/restore" &&
+       req.method()==http::verb::post) {
+        auto auth_view=req[http::field::authorization];
+        std::string auth(auth_view.data(),auth_view.size());
+        const std::string prefix="Bearer "; json tg;
+        if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg))
+            return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        long long cost=0, window_hours=24;
+        try {
+            const auto cost_text=env("FLAME_RESTORE_COST");
+            const auto window_text=env("FLAME_RESTORE_WINDOW_HOURS","24");
+            if(cost_text.empty()) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
+            std::size_t used=0; cost=std::stoll(cost_text,&used);
+            if(used!=cost_text.size() || cost<=0) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
+            used=0; window_hours=std::stoll(window_text,&used);
+            if(used!=window_text.size() || window_hours<1 || window_hours>168)
+                return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
+        } catch(...) { return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})"); }
+        const auto suffix=std::string("/restore");
+        const auto id=path.substr(std::string("/api/groups/").size(),path.size()-std::string("/api/groups/").size()-suffix.size());
+        long long group_telegram_id=0;
+        const auto parsed=std::from_chars(id.data(),id.data()+id.size(),group_telegram_id);
+        if(id.empty() || parsed.ec!=std::errc{} || parsed.ptr!=id.data()+id.size())
+            return response(http::status::bad_request,R"({"error":"invalid_group_id"})");
+        try {
+            pqxx::connection c(db_url()); pqxx::work tx(c);
+            const auto chat=tx.exec_params("SELECT id FROM flame_chats WHERE telegram_id=$1",group_telegram_id);
+            if(chat.empty()) return response(http::status::not_found,R"({"error":"group_not_found"})");
+            const auto chat_id=chat[0]["id"].as<long long>();
+            tx.exec_params("SELECT pg_advisory_xact_lock($1)",chat_id);
+            const auto member=tx.exec_params("SELECT u.id FROM flame_users u JOIN flame_members m ON m.user_id=u.id WHERE u.telegram_id=$1 AND m.chat_id=$2 AND m.eligible=TRUE",tg["id"].get<long long>(),chat_id);
+            if(member.empty()) return response(http::status::forbidden,R"({"error":"not_a_group_member"})");
+            const auto user_id=member[0]["id"].as<long long>();
+            const auto streak=tx.exec_params("SELECT current_days,broken_days,status,broken_at,last_day_key::text AS last_day_key,to_char(broken_at AT TIME ZONE 'UTC','YYYYMMDDHH24MISSUS') AS restore_stamp FROM flame_streaks WHERE chat_id=$1 FOR UPDATE",chat_id);
+            if(streak.empty() || streak[0]["status"].as<std::string>()!="BROKEN" || streak[0]["broken_at"].is_null() || streak[0]["broken_days"].as<int>()<=0)
+                return response(http::status::conflict,R"({"error":"streak_not_restorable"})");
+            const auto valid=tx.exec_params1("SELECT NOW() <= $1::timestamptz + ($2::bigint * INTERVAL '1 hour') AS valid",streak[0]["broken_at"].as<std::string>(),window_hours)["valid"].as<bool>();
+            if(!valid) return response(http::status::conflict,R"({"error":"restore_window_expired"})");
+            const auto key="streak-restore:"+std::to_string(chat_id)+":"+streak[0]["restore_stamp"].as<std::string>();
+            const auto balance=wallet_adjust(tx,user_id,-cost,"streak_restore",key);
+            const auto restored=streak[0]["broken_days"].as<int>();
+            tx.exec_params("UPDATE flame_streaks SET current_days=broken_days,broken_days=0,broken_at=NULL,status='ACTIVE' WHERE chat_id=$1",chat_id);
+            tx.commit();
+            return response(http::status::ok,json{{"restoredDays",restored},{"coinsSpent",cost},{"balance",balance}}.dump());
+        } catch(const std::runtime_error& e) {
+            const std::string message=e.what();
+            if(message.find("Insufficient Flame Coins")!=std::string::npos)
+                return response(http::status::payment_required,R"({"error":"insufficient_coins"})");
+            std::cerr<<"Streak restore error: "<<e.what()<<std::endl;
+            return response(http::status::conflict,R"({"error":"restore_conflict"})");
+        } catch(const std::exception& e) {
+            std::cerr<<"Streak restore error: "<<e.what()<<std::endl;
+            return response(http::status::internal_server_error,R"({"error":"restore_error"})");
         }
     }
 
