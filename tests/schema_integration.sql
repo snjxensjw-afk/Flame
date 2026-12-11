@@ -89,6 +89,12 @@ BEGIN
   IF to_regclass('flame_telegram_updates_received_idx') IS NULL THEN
     RAISE EXCEPTION 'Webhook update retention index is missing';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'flame_support_tickets' AND column_name = 'telegram_update_id'
+  ) THEN
+    RAISE EXCEPTION 'Support update idempotency column is missing';
+  END IF;
 END $$;
 
 ROLLBACK;
