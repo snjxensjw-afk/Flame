@@ -441,6 +441,60 @@ static http::response<http::string_body> route(const http::request<http::string_
         }
     }
 
+    if(path.rfind("/api/groups/",0)==0 && path.size()>std::string("/api/groups/").size()+std::string("/members").size()
+       && path.substr(path.size()-std::string("/members").size())=="/members"
+       && req.method()==http::verb::get) {
+        auto auth_view=req[http::field::authorization];
+        std::string auth(auth_view.data(),auth_view.size());
+        const std::string prefix="Bearer ";
+        json tg;
+        if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg))
+            return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        try {
+            const auto id=path.substr(std::string("/api/groups/").size(),
+                path.size()-std::string("/api/groups/").size()-std::string("/members").size());
+            if(id.empty() || !std::all_of(id.begin(),id.end(),[](unsigned char ch){ return std::isdigit(ch)!=0; }))
+                return response(http::status::bad_request,R"({"error":"invalid_group_id"})");
+            pqxx::connection c(db_url());
+            pqxx::read_transaction tx(c);
+            const auto rows=tx.exec_params(
+                "SELECT u.telegram_id::text,u.username,u.first_name,u.last_name,"
+                "m.eligible_from_day::text AS eligible_from_day,"
+                "EXISTS(SELECT 1 FROM flame_daily_activity a WHERE a.chat_id=ch.id AND a.user_id=u.id "
+                "AND a.day_key=(NOW() AT TIME ZONE ch.timezone)::date) AS active_today "
+                "FROM flame_chats ch "
+                "JOIN flame_members requester ON requester.chat_id=ch.id AND requester.eligible=TRUE "
+                "AND requester.user_id=(SELECT id FROM flame_users WHERE telegram_id=$2) "
+                "JOIN flame_members m ON m.chat_id=ch.id AND m.eligible=TRUE "
+                "JOIN flame_users u ON u.id=m.user_id "
+                "WHERE ch.telegram_id=$1 ORDER BY u.first_name,u.last_name NULLS FIRST",
+                std::stoll(id),tg["id"].get<long long>());
+            if(rows.empty()) {
+                const auto exists=tx.exec_params("SELECT 1 FROM flame_chats WHERE telegram_id=$1",std::stoll(id));
+                if(exists.empty()) return response(http::status::not_found,R"({"error":"group_not_found"})");
+                return response(http::status::forbidden,R"({"error":"not_a_group_member"})");
+            }
+            json members=json::array();
+            for(const auto& row:rows) {
+                const auto telegram_id=row["telegram_id"].as<std::string>();
+                json member={
+                    {"telegramId",telegram_id},
+                    {"firstName",row["first_name"].as<std::string>()},
+                    {"eligibleFromDay",row["eligible_from_day"].as<std::string>()},
+                    {"activeToday",row["active_today"].as<bool>()},
+                    {"telegramUrl",row["username"].is_null()?"tg://user?id="+telegram_id:"https://t.me/"+row["username"].as<std::string>()}
+                };
+                if(!row["username"].is_null()) member["username"]=row["username"].as<std::string>();
+                if(!row["last_name"].is_null()) member["lastName"]=row["last_name"].as<std::string>();
+                members.push_back(std::move(member));
+            }
+            return response(http::status::ok,json{{"members",members}}.dump());
+        } catch(const std::exception& e) {
+            std::cerr<<"Group members API error: "<<e.what()<<std::endl;
+            return response(http::status::internal_server_error,R"({"error":"group_members_error"})");
+        }
+    }
+
     if(path=="/api/wallet" && req.method()==http::verb::get) {
         auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size());
         const std::string prefix="Bearer "; json tg;
