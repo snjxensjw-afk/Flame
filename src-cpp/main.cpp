@@ -12,7 +12,6 @@
 #include <chrono>
 #include <cctype>
 #include <cstdlib>
-#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -306,7 +305,7 @@ static void process_update(const json& update) {
             send_message(chat_id,"🔥 Ты присоединился к огоньку! Ты уже в списке участников, а засчитываться для ежедневного огонька начнёшь с завтрашнего дня."); return;
         }
         if(txt=="/leave" || txt.rfind("/leave@",0)==0) {
-            pqxx::connection c(db_url()); pqxx::work t(c); auto chat_row=t.exec_params1("SELECT id FROM flame_chats WHERE telegram_id=$1",chat_id); t.exec_params("SELECT pg_advisory_xact_lock($1)",chat_row["id"].as<long long>()); t.exec_params("UPDATE flame_members m SET eligible=FALSE FROM flame_chats ch,flame_users u WHERE m.chat_id=ch.id AND m.user_id=u.id AND ch.telegram_id=$1 AND u.telegram_id=$2",chat_id,from["id"].get<long long>()); t.commit();
+            pqxx::connection c(db_url()); pqxx::work t(c); auto chat_row=t.exec_params("SELECT id FROM flame_chats WHERE telegram_id=$1",chat_id); if(chat_row.empty()) { t.commit(); send_message(chat_id,"В этой группе ещё нет активного огонька. Напиши /join, чтобы присоединиться."); return; } t.exec_params("SELECT pg_advisory_xact_lock($1)",chat_row[0]["id"].as<long long>()); t.exec_params("UPDATE flame_members m SET eligible=FALSE FROM flame_chats ch,flame_users u WHERE m.chat_id=ch.id AND m.user_id=u.id AND ch.telegram_id=$1 AND u.telegram_id=$2",chat_id,from["id"].get<long long>()); t.commit();
             send_message(chat_id,"Ты вышел из огонька. Твои сообщения больше не учитываются."); return;
         }
         if(txt=="/status" || txt.rfind("/status@",0)==0) {
