@@ -22,7 +22,8 @@ The older TypeScript/Prisma scaffold remains in the repository as legacy materia
 - `/api/profile/{telegram_id}` returns a registered user's profile only when the requester and target are both active members of at least one shared Flame group.
 - Group streak participation through `/join`, `/leave` and `/status`.
 - Daily activity is counted only for opted-in members. The day boundary uses each chat's configured timezone.
-- Duplicate Telegram update IDs are rejected.
+- Telegram webhook updates are deduplicated only after successful processing, so failed processing can be retried; old deduplication records are pruned after seven days.
+- Support tickets are rate-limited per user to one per minute.
 - Support messages are stored as tickets and forwarded to the numeric Telegram IDs in `SUPPORT_ADMIN_IDS`.
 - The expiry worker runs inside the C++ service.
 - Draft pages are served at `/legal/terms` and `/legal/privacy`.
@@ -71,4 +72,4 @@ Deploy the Blueprint in `render.yaml`. Configure `BOT_TOKEN`, `WEBAPP_URL`, `PUB
 
 ## Not production-ready yet
 
-The C++ migration is underway and must pass CI before deployment. Automated integration tests, support reply/closure commands, coin earning/spending and streak restoration, data export/deletion workflows, rate limiting, robust migration versioning, and final legal review remain to be completed. The legal pages are drafts, not legal advice or final privacy disclosures.
+The C++ migration is underway and must pass CI before deployment. Expanded end-to-end integration tests, support reply/closure commands, coin earning/spending and streak restoration, data export/deletion workflows, and final legal review remain to be completed. The legal pages are drafts, not legal advice or final privacy disclosures.
