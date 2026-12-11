@@ -284,7 +284,7 @@ static void handle_group_message(const json& message) {
         if(streak["last_day_key"].as<std::string>()==prev) next=streak["current_days"].as<int>()+1;
     }
     const auto best=std::max(next,streak["best_days"].as<int>());
-    tx.exec_params("UPDATE flame_streaks SET current_days=$1,best_days=$2,last_day_key=$3::date,status='ACTIVE' WHERE chat_id=$4",next,best,day,cid);
+    tx.exec_params("UPDATE flame_streaks SET current_days=$1,best_days=$2,last_day_key=$3::date,status='ACTIVE',broken_days=0,broken_at=NULL WHERE chat_id=$4",next,best,day,cid);
     tx.commit();
     send_message(chat_id,"🔥 Огонёк группы: "+std::to_string(next)+" дн. Все участники отметились сегодня!");
 }
@@ -334,7 +334,7 @@ static void process_update_body(const json& update) {
             auto uid=t.exec_params1("SELECT id FROM flame_users WHERE telegram_id=$1",from["id"].get<long long>())["id"].as<long long>();
             auto chat_timezone=t.exec_params1("SELECT timezone FROM flame_chats WHERE id=$1",cid)["timezone"].as<std::string>();
             auto activation_day=t.exec_params1("SELECT ((NOW() AT TIME ZONE $1)::date + 1)::text AS day",chat_timezone)["day"].as<std::string>();
-            t.exec_params("INSERT INTO flame_members(chat_id,user_id,eligible,eligible_from_day) VALUES($1,$2,TRUE,$3::date) ON CONFLICT(chat_id,user_id) DO UPDATE SET eligible=TRUE,eligible_from_day=EXCLUDED.eligible_from_day",cid,uid,activation_day); t.commit();
+            t.exec_params("INSERT INTO flame_members(chat_id,user_id,eligible,eligible_from_day) VALUES($1,$2,TRUE,$3::date) ON CONFLICT(chat_id,user_id) DO UPDATE SET eligible=TRUE,eligible_from_day=CASE WHEN flame_members.eligible THEN flame_members.eligible_from_day ELSE EXCLUDED.eligible_from_day END",cid,uid,activation_day); t.commit();
             send_message(chat_id,"🔥 Ты присоединился к огоньку! Ты уже в списке участников, а засчитываться для ежедневного огонька начнёшь с завтрашнего дня."); return;
         }
         if(txt=="/leave" || txt.rfind("/leave@",0)==0) {
@@ -564,7 +564,7 @@ static http::response<http::string_body> route(const http::request<http::string_
             if(chat.empty()) return response(http::status::not_found,R"({"error":"group_not_found"})");
             const auto chat_id=chat[0]["id"].as<long long>();
             tx.exec_params("SELECT pg_advisory_xact_lock($1)",chat_id);
-            const auto member=tx.exec_params("SELECT u.id FROM flame_users u JOIN flame_members m ON m.user_id=u.id WHERE u.telegram_id=$1 AND m.chat_id=$2 AND m.eligible=TRUE",tg["id"].get<long long>(),chat_id);
+            const auto member=tx.exec_params("SELECT u.id FROM flame_users u JOIN flame_members m ON m.user_id=u.id JOIN flame_chats ch ON ch.id=m.chat_id WHERE u.telegram_id=$1 AND m.chat_id=$2 AND m.eligible=TRUE AND m.eligible_from_day<=(NOW() AT TIME ZONE ch.timezone)::date",tg["id"].get<long long>(),chat_id);
             if(member.empty()) return response(http::status::forbidden,R"({"error":"not_a_group_member"})");
             const auto user_id=member[0]["id"].as<long long>();
             const auto streak=tx.exec_params("SELECT current_days,broken_days,status,broken_at,last_day_key::text AS last_day_key,to_char(broken_at AT TIME ZONE 'UTC','YYYYMMDDHH24MISSUS') AS restore_stamp FROM flame_streaks WHERE chat_id=$1 FOR UPDATE",chat_id);
