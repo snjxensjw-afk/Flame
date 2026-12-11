@@ -206,8 +206,9 @@ static std::string public_api_url() {
 }
 static json main_keyboard() {
     json rows=json::array();
-    const auto webapp=env("WEBAPP_URL");
     const auto api=public_api_url();
+    auto webapp=env("WEBAPP_URL");
+    if(webapp.empty() && !api.empty()) webapp=api+"/app";
     if (!webapp.empty()) rows.push_back(json::array({json{{"text","🚀 Зайти во Flame"},{"web_app",{{"url",webapp}}}}}));
     rows.push_back(json::array({json{{"text","💬 Поддержка"},{"callback_data","support:start"}}}));
     if (!api.empty()) {
