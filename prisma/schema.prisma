@@ -26,57 +26,72 @@ enum WalletEntryType {
 }
 
 model Chat {
-  id        String   @id @default(cuid())
-  telegramId String @unique
-  kind      ChatKind
-  title     String?
-  timezone  String   @default("Europe/Berlin")
-  members   ChatMember[]
-  streaks   Streak[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String       @id @default(cuid())
+  telegramId String       @unique
+  kind       ChatKind
+  title      String?
+  timezone   String       @default("Europe/Berlin")
+  members    ChatMember[]
+  streaks    Streak[]
+  activities DailyActivity[]
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
 }
 
 model User {
-  id          String   @id @default(cuid())
-  telegramId  String   @unique
+  id          String          @id @default(cuid())
+  telegramId  String          @unique
   username    String?
   firstName   String?
-  coins       Int      @default(0)
+  coins       Int             @default(0)
   memberships ChatMember[]
   wallet      WalletEntry[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  activities  DailyActivity[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 }
 
 model ChatMember {
-  id        String   @id @default(cuid())
-  chatId    String
-  userId    String
-  eligible  Boolean  @default(true)
-  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       String  @id @default(cuid())
+  chatId   String
+  userId   String
+  eligible Boolean @default(true)
+  chat     Chat    @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([chatId, userId])
 }
 
+model DailyActivity {
+  id        String   @id @default(cuid())
+  chatId    String
+  userId    String
+  dayKey    String
+  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@unique([chatId, userId, dayKey])
+  @@index([chatId, dayKey])
+}
+
 model Streak {
-  id          String       @id @default(cuid())
-  chatId      String
-  status      StreakStatus @default(ACTIVE)
-  currentDays Int          @default(0)
-  bestDays    Int          @default(0)
-  lastDayKey  String?
-  chat        Chat         @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  id           String              @id @default(cuid())
+  chatId       String
+  status       StreakStatus        @default(ACTIVE)
+  currentDays  Int                 @default(0)
+  bestDays     Int                 @default(0)
+  lastDayKey   String?
+  chat         Chat                @relation(fields: [chatId], references: [id], onDelete: Cascade)
   participants StreakParticipant[]
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  @@unique([chatId])
 }
 
 model StreakParticipant {
-  id            String   @id @default(cuid())
+  id            String @id @default(cuid())
   streakId      String
   userId        String
-  streak        Streak   @relation(fields: [streakId], references: [id], onDelete: Cascade)
+  streak        Streak @relation(fields: [streakId], references: [id], onDelete: Cascade)
   lastActiveDay String?
   @@unique([streakId, userId])
 }
