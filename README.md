@@ -19,7 +19,7 @@ The older TypeScript/Prisma scaffold remains in the repository as legacy materia
 - No separate anonymous Flame account is needed.
 - The start menu includes Mini App entry (when `WEBAPP_URL` is configured), support, rules and privacy links.
 - `/api/me` validates Telegram Mini App `initData` and returns the signed-in profile.
-- `/api/profile/{telegram_id}` returns a registered user's public Telegram profile fields after Telegram init-data verification.
+- `/api/profile/{telegram_id}` returns a registered user's profile only when the requester and target are both active members of at least one shared Flame group.
 - Group streak participation through `/join`, `/leave` and `/status`.
 - Daily activity is counted only for opted-in members. The day boundary uses each chat's configured timezone.
 - Duplicate Telegram update IDs are rejected.
