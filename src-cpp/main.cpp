@@ -453,7 +453,8 @@ static http::response<http::string_body> route(const http::request<http::string_
         try {
             const auto id=path.substr(std::string("/api/groups/").size(),
                 path.size()-std::string("/api/groups/").size()-std::string("/members").size());
-            if(id.empty() || !std::all_of(id.begin(),id.end(),[](unsigned char ch){ return std::isdigit(ch)!=0; }))
+            const auto digits_begin=(id.size()>1 && id.front()=='-')?id.begin()+1:id.begin();
+            if(id.empty() || digits_begin==id.end() || !std::all_of(digits_begin,id.end(),[](unsigned char ch){ return std::isdigit(ch)!=0; }))
                 return response(http::status::bad_request,R"({"error":"invalid_group_id"})");
             pqxx::connection c(db_url());
             pqxx::read_transaction tx(c);
