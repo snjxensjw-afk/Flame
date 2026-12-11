@@ -597,6 +597,56 @@ static http::response<http::string_body> route(const http::request<http::string_
     }
 
     if(path.rfind("/api/groups/",0)==0 &&
+       path.size()>std::string("/api/groups/").size()+std::string("/restore/quote").size() &&
+       path.substr(path.size()-std::string("/restore/quote").size())=="/restore/quote" &&
+       req.method()==http::verb::get) {
+        auto auth_view=req[http::field::authorization];
+        std::string auth(auth_view.data(),auth_view.size());
+        const std::string prefix="Bearer "; json tg;
+        if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg))
+            return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        long long rate=0, window_hours=24, group_telegram_id=0;
+        try {
+            rate=optional_positive_env("FLAME_RESTORE_COINS_PER_DAY");
+            if(rate<=0) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
+            window_hours=restore_window_hours();
+        } catch(...) { return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})"); }
+        const auto suffix=std::string("/restore/quote");
+        const auto id=path.substr(std::string("/api/groups/").size(),path.size()-std::string("/api/groups/").size()-suffix.size());
+        const auto parsed=std::from_chars(id.data(),id.data()+id.size(),group_telegram_id);
+        if(id.empty() || parsed.ec!=std::errc{} || parsed.ptr!=id.data()+id.size())
+            return response(http::status::bad_request,R"({"error":"invalid_group_id"})");
+        try {
+            pqxx::connection c(db_url()); pqxx::work tx(c);
+            const auto chat=tx.exec_params("SELECT id FROM flame_chats WHERE telegram_id=$1",group_telegram_id);
+            if(chat.empty()) return response(http::status::not_found,R"({"error":"group_not_found"})");
+            const auto chat_id=chat[0]["id"].as<long long>();
+            tx.exec_params("SELECT pg_advisory_xact_lock($1)",chat_id);
+            const auto member=tx.exec_params("SELECT u.id,u.coins FROM flame_users u JOIN flame_members m ON m.user_id=u.id JOIN flame_chats ch ON ch.id=m.chat_id WHERE u.telegram_id=$1 AND m.chat_id=$2 AND m.eligible=TRUE AND m.eligible_from_day<=(NOW() AT TIME ZONE ch.timezone)::date",tg["id"].get<long long>(),chat_id);
+            if(member.empty()) return response(http::status::forbidden,R"({"error":"not_a_group_member"})");
+            const auto streak=tx.exec_params("SELECT broken_days,status,broken_at FROM flame_streaks WHERE chat_id=$1 FOR UPDATE",chat_id);
+            if(streak.empty() || streak[0]["status"].as<std::string>()!="BROKEN" || streak[0]["broken_at"].is_null() || streak[0]["broken_days"].as<int>()<=0)
+                return response(http::status::conflict,R"({"error":"streak_not_restorable"})");
+            const auto valid=tx.exec_params1("SELECT NOW() <= $1::timestamptz + ($2::bigint * INTERVAL '1 hour') AS valid",streak[0]["broken_at"].as<std::string>(),window_hours)["valid"].as<bool>();
+            if(!valid) return response(http::status::conflict,R"({"error":"restore_window_expired"})");
+            const auto days=streak[0]["broken_days"].as<int>();
+            if(rate>std::numeric_limits<long long>::max()/days)
+                return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
+            const auto cost=rate*days;
+            const auto balance=member[0]["coins"].as<long long>();
+            tx.commit();
+            return response(http::status::ok,json{
+                {"restoredDays",days},{"duration",duration_label(days)},
+                {"coinsPerDay",rate},{"coinsRequired",cost},{"balance",balance},
+                {"canAfford",balance>=cost},{"requiresConfirmation",true}
+            }.dump());
+        } catch(const std::exception& e) {
+            std::cerr<<"Streak restore quote error: "<<e.what()<<std::endl;
+            return response(http::status::internal_server_error,R"({"error":"restore_quote_error"})");
+        }
+    }
+
+    if(path.rfind("/api/groups/",0)==0 &&
        path.size()>std::string("/api/groups/").size()+std::string("/restore").size() &&
        path.substr(path.size()-std::string("/restore").size())=="/restore" &&
        req.method()==http::verb::post) {
@@ -617,6 +667,13 @@ static http::response<http::string_body> route(const http::request<http::string_
         const auto parsed=std::from_chars(id.data(),id.data()+id.size(),group_telegram_id);
         if(id.empty() || parsed.ec!=std::errc{} || parsed.ptr!=id.data()+id.size())
             return response(http::status::bad_request,R"({"error":"invalid_group_id"})");
+        json confirmation;
+        try { confirmation=json::parse(req.body()); }
+        catch(...) { return response(http::status::bad_request,R"({"error":"confirmation_required"})"); }
+        if(!confirmation.is_object() || !confirmation.value("confirm",false) ||
+           !confirmation.contains("expectedDays") || !confirmation["expectedDays"].is_number_integer() ||
+           !confirmation.contains("expectedCost") || !confirmation["expectedCost"].is_number_integer())
+            return response(http::status::bad_request,R"({"error":"confirmation_required"})");
         try {
             pqxx::connection c(db_url()); pqxx::work tx(c);
             const auto chat=tx.exec_params("SELECT id FROM flame_chats WHERE telegram_id=$1",group_telegram_id);
@@ -636,6 +693,8 @@ static http::response<http::string_body> route(const http::request<http::string_
             if(rate<=0 || restored<=0 || rate>std::numeric_limits<long long>::max()/restored)
                 return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
             cost=rate*restored;
+            if(confirmation["expectedDays"].get<int>()!=restored || confirmation["expectedCost"].get<long long>()!=cost)
+                return response(http::status::conflict,json{{"error","quote_changed"},{"restoredDays",restored},{"duration",duration_label(restored)},{"coinsRequired",cost}}.dump());
             const auto key="streak-restore:"+std::to_string(chat_id)+":"+streak[0]["restore_stamp"].as<std::string>();
             const auto balance=wallet_adjust(tx,user_id,-cost,"streak_restore",key);
             tx.exec_params("UPDATE flame_streaks s SET current_days=broken_days,broken_days=0,broken_at=NULL,status='ACTIVE',last_day_key=(NOW() AT TIME ZONE ch.timezone)::date-1 FROM flame_chats ch WHERE s.chat_id=$1 AND ch.id=s.chat_id",chat_id);
