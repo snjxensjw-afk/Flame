@@ -67,6 +67,21 @@ app.get("/api/me", async (req, res) => {
   });
 });
 
+app.get("/api/profile/:telegramId", async (req, res) => {
+  const raw = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  if (!validateTelegramInitData(raw)) return res.status(401).json({ error: "Unauthorized" });
+  if (!/^\\d+$/.test(req.params.telegramId)) return res.status(400).json({ error: "Invalid Telegram ID" });
+  const user = await prisma.user.findUnique({
+    where: { telegramId: req.params.telegramId },
+    select: { telegramId: true, username: true, firstName: true, lastName: true }
+  });
+  if (!user) return res.status(404).json({ error: "Profile not found" });
+  return res.json({
+    ...user,
+    telegramUrl: user.username ? `https://t.me/${user.username}` : `tg://user?id=${user.telegramId}`
+  });
+});
+
 if (token) {
   const bot = new Bot(token);
 
