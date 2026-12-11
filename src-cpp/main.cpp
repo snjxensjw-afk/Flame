@@ -592,7 +592,7 @@ static http::response<http::string_body> route(const http::request<http::string_
             const auto key="streak-restore:"+std::to_string(chat_id)+":"+streak[0]["restore_stamp"].as<std::string>();
             const auto balance=wallet_adjust(tx,user_id,-cost,"streak_restore",key);
             const auto restored=streak[0]["broken_days"].as<int>();
-            tx.exec_params("UPDATE flame_streaks SET current_days=broken_days,broken_days=0,broken_at=NULL,status='ACTIVE' WHERE chat_id=$1",chat_id);
+            tx.exec_params("UPDATE flame_streaks s SET current_days=broken_days,broken_days=0,broken_at=NULL,status='ACTIVE',last_day_key=(NOW() AT TIME ZONE ch.timezone)::date-1 FROM flame_chats ch WHERE s.chat_id=$1 AND ch.id=s.chat_id",chat_id);
             tx.commit();
             return response(http::status::ok,json{{"restoredDays",restored},{"coinsSpent",cost},{"balance",balance}}.dump());
         } catch(const std::runtime_error& e) {
