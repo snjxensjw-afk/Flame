@@ -10,7 +10,7 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j2
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libboost-dev libpqxx-dev libssl3 libcurl4 libpq5 ca-certificates \
+    libboost-dev libpqxx-dev libssl-dev libcurl4-openssl-dev libpq-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/build/flame-api /usr/local/bin/flame-api
