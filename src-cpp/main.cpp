@@ -74,7 +74,7 @@ static bool verify_init_data(const std::string& init_data, const std::string& bo
     long long auth_date=0;
     try { auth_date=std::stoll(auth_it->second); } catch (...) { return false; }
     const auto now=std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    if (std::llabs(static_cast<long long>(now)-auth_date) > 86400) return false;
+    if (auth_date > static_cast<long long>(now) + 30 || static_cast<long long>(now) - auth_date > 86400) return false;
     std::string check;
     for (const auto& [key,value] : values) {
         if (key == "hash") continue;
@@ -85,7 +85,8 @@ static bool verify_init_data(const std::string& init_data, const std::string& bo
     auto secret=hmac_sha256(reinterpret_cast<const unsigned char*>(webapp_key.data()), webapp_key.size(), bot_token);
     auto expected=hmac_sha256(secret.data(), static_cast<int>(secret.size()), check);
     const auto supplied=hash_it->second;
-    if (supplied.size()!=64 || hex(expected.data(),static_cast<unsigned int>(expected.size()))!=supplied) return false;
+    const auto expected_hex=hex(expected.data(),static_cast<unsigned int>(expected.size()));
+    if (supplied.size()!=expected_hex.size() || CRYPTO_memcmp(supplied.data(),expected_hex.data(),expected_hex.size())!=0) return false;
     try { user=json::parse(user_it->second); return user.contains("id") && user["id"].is_number_integer(); }
     catch (...) { return false; }
 }
