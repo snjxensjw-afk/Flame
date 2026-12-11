@@ -152,7 +152,8 @@ static void db_migrate() {
         {3, "migrations/003_support_rate_limit_index.sql"},
         {4, "migrations/004_telegram_update_retention_index.sql"},
         {5, "migrations/005_support_update_idempotency.sql"},
-        {6, "migrations/006_streak_restore_and_wallet_safety.sql"}
+        {6, "migrations/006_streak_restore_and_wallet_safety.sql"},
+        {7, "migrations/007_support_outbox_and_replies.sql"}
     };
     for (const auto& [version, path] : migrations) {
         auto applied=tx.exec_params("SELECT 1 FROM flame_schema_migrations WHERE version=$1",version);
@@ -290,6 +291,34 @@ static void handle_support_message(const json& message, long long telegram_updat
     }
     send_message(user_id,admins.empty()?"✅ Обращение сохранено. Команда поддержки ещё не подключена.":"✅ Обращение передано поддержке.");
 }
+static void deliver_support_outbox() {
+    try {
+        pqxx::connection c(db_url()); pqxx::work tx(c);
+        auto rows=tx.exec("SELECT id,admin_telegram_id,message_text,source_chat_id,source_message_id FROM flame_support_outbox WHERE delivered_at IS NULL AND available_at<=NOW() AND (lease_until IS NULL OR lease_until<NOW()) ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 10");
+        struct Job { long long id,admin,chat,message; std::string text; };
+        std::vector<Job> jobs;
+        for(const auto& row:rows) {
+            Job job{row["id"].as<long long>(),row["admin_telegram_id"].as<long long>(),row["source_chat_id"].as<long long>(),row["source_message_id"].as<long long>(),row["message_text"].as<std::string>()};
+            tx.exec_params("UPDATE flame_support_outbox SET attempts=attempts+1,lease_until=NOW()+INTERVAL '2 minutes' WHERE id=$1",job.id);
+            jobs.push_back(std::move(job));
+        }
+        tx.commit();
+        for(const auto& job:jobs) {
+            auto sent=telegram_call("sendMessage",{{"chat_id",job.admin},{"text",job.text}});
+            bool ok=sent.value("ok",false);
+            std::string error=sent.value("description",std::string{});
+            if(ok && job.message>0) {
+                auto copied=telegram_call("copyMessage",{{"chat_id",job.admin},{"from_chat_id",job.chat},{"message_id",job.message}});
+                if(!copied.value("ok",false)) { ok=false; error=copied.value("description",std::string("copy failed")); }
+            }
+            pqxx::connection db(db_url()); pqxx::work update(db);
+            if(ok) update.exec_params("UPDATE flame_support_outbox SET delivered_at=NOW(),lease_until=NULL,last_error=NULL WHERE id=$1",job.id);
+            else update.exec_params("UPDATE flame_support_outbox SET lease_until=NULL,last_error=$2,available_at=NOW()+LEAST(INTERVAL '1 hour',INTERVAL '15 seconds'*POWER(2,LEAST(attempts,8))) WHERE id=$1",job.id,error);
+            update.commit();
+        }
+    } catch(const std::exception& e) { std::cerr<<"Support outbox error: "<<e.what()<<std::endl; }
+}
+
 static void handle_group_message(const json& message) {
     const auto from=message.value("from",json::object()); const auto chat=message.value("chat",json::object());
     if (!from.contains("id") || !chat.contains("id") || from.value("is_bot",false)) return;
@@ -814,12 +843,13 @@ int main() {
             std::cout<<"Telegram webhook setup: "<<hook.dump()<<std::endl;
         }
         expire_streaks();
+        deliver_support_outbox();
         expiry=std::thread([] {
             while(!stop_requested.load()) {
                 std::unique_lock<std::mutex> lock(shutdown_mutex);
                 shutdown_cv.wait_for(lock,std::chrono::minutes(1),[] { return stop_requested.load(); });
                 lock.unlock();
-                if(!stop_requested.load()) expire_streaks();
+                if(!stop_requested.load()) { expire_streaks(); deliver_support_outbox(); }
             }
         });
         const auto raw_port=std::stoi(env("PORT","3000"));
