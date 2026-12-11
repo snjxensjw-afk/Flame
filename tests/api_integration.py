@@ -1,0 +1,68 @@
+import hashlib
+import hmac
+import json
+import os
+import time
+import urllib.parse
+import urllib.request
+
+
+BASE_URL = os.environ.get("FLAME_TEST_URL", "http://127.0.0.1:3099")
+BOT_TOKEN = os.environ["BOT_TOKEN"]
+USER_ID = 900000000101
+SHARED_USER_ID = 900000000102
+UNRELATED_USER_ID = 900000000103
+
+
+def make_init_data(user_id: int) -> str:
+    fields = {
+        "auth_date": str(int(time.time())),
+        "user": json.dumps(
+            {"id": user_id, "first_name": "CI User", "username": f"ci_{user_id}"},
+            separators=(",", ":"),
+        ),
+    }
+    check_string = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
+    secret = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+    fields["hash"] = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
+    return urllib.parse.urlencode(fields)
+
+
+def request(path: str, user_id: int | None = USER_ID):
+    headers = {}
+    if user_id is not None:
+        headers["Authorization"] = "Bearer " + make_init_data(user_id)
+    req = urllib.request.Request(BASE_URL + path, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as response:
+            return response.status, json.loads(response.read().decode())
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read().decode())
+
+
+status, me = request("/api/me")
+assert status == 200 and me["telegramId"] == str(USER_ID), (status, me)
+
+status, groups = request("/api/groups")
+assert status == 200 and len(groups["groups"]) == 1, (status, groups)
+group = groups["groups"][0]
+assert group["telegramId"] == "-900000000101", group
+assert group["todayComplete"] is True, group
+assert group["activeTodayCount"] == 2 and group["requiredTodayCount"] == 2, group
+
+status, members = request("/api/groups/-900000000101/members")
+assert status == 200 and len(members["members"]) == 2, (status, members)
+assert {member["telegramId"] for member in members["members"]} == {
+    str(USER_ID), str(SHARED_USER_ID)
+}, members
+
+status, profile = request(f"/api/profile/{SHARED_USER_ID}")
+assert status == 200 and profile["telegramId"] == str(SHARED_USER_ID), (status, profile)
+
+status, hidden = request(f"/api/profile/{UNRELATED_USER_ID}")
+assert status == 404, (status, hidden)
+
+status, denied = request("/api/groups", user_id=None)
+assert status == 401, (status, denied)
+
+print("Flame API integration checks passed")
