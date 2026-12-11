@@ -570,6 +570,14 @@ static http::response<http::string_body> response(http::status status,const std:
 static http::response<http::string_body> route(const http::request<http::string_body>& req) {
     const std::string target(req.target()); const auto q=target.find('?'); const auto path=target.substr(0,q);
     if(req.method()==http::verb::options) return response(http::status::no_content,"");
+    if(path=="/" || path=="/app" || path=="/app/") {
+        std::ifstream file("web/index.html");
+        if(!file) return response(http::status::not_found,R"({"error":"miniapp_not_found"})");
+        std::stringstream page; page << file.rdbuf();
+        auto res=response(http::status::ok,page.str(),"text/html; charset=utf-8");
+        res.set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://web.telegram.org https://*.telegram.org");
+        return res;
+    }
     if(path=="/health") return response(http::status::ok,R"({"ok":true,"service":"flame-cpp"})");
     if(path=="/ready") { try { pqxx::connection c(db_url()); pqxx::nontransaction tx(c); tx.exec("SELECT 1"); return response(http::status::ok,R"({"ok":true,"database":"connected"})"); } catch(...) { return response(http::status::service_unavailable,R"({"ok":false})"); } }
     if(path=="/legal/terms") return response(http::status::ok,html_page("Правила Flame","<h1>Правила проекта Flame</h1><p>Flame помогает создавать серии активности между участниками Telegram-чатов.</p><h2>Использование</h2><p>Не отправляйте спам и не пытайтесь нарушать работу сервиса. Уважайте других участников.</p><h2>Профиль</h2><p>Профиль Flame связан с вашим Telegram ID.</p><p><strong>Черновик:</strong> владелец проекта должен добавить контакты, возрастные условия и применимые юридические сведения до запуска.</p>"),"text/html; charset=utf-8");
