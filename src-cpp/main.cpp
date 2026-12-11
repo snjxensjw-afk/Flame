@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <charconv>
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
@@ -453,8 +454,9 @@ static http::response<http::string_body> route(const http::request<http::string_
         try {
             const auto id=path.substr(std::string("/api/groups/").size(),
                 path.size()-std::string("/api/groups/").size()-std::string("/members").size());
-            const auto digits_begin=(id.size()>1 && id.front()=='-')?id.begin()+1:id.begin();
-            if(id.empty() || digits_begin==id.end() || !std::all_of(digits_begin,id.end(),[](unsigned char ch){ return std::isdigit(ch)!=0; }))
+            long long group_telegram_id=0;
+            const auto parsed_id=std::from_chars(id.data(),id.data()+id.size(),group_telegram_id);
+            if(id.empty() || parsed_id.ec!=std::errc{} || parsed_id.ptr!=id.data()+id.size())
                 return response(http::status::bad_request,R"({"error":"invalid_group_id"})");
             pqxx::connection c(db_url());
             pqxx::read_transaction tx(c);
@@ -470,9 +472,9 @@ static http::response<http::string_body> route(const http::request<http::string_
                 "JOIN flame_members m ON m.chat_id=ch.id AND m.eligible=TRUE "
                 "JOIN flame_users u ON u.id=m.user_id "
                 "WHERE ch.telegram_id=$1 ORDER BY u.first_name,u.last_name NULLS FIRST",
-                std::stoll(id),tg["id"].get<long long>());
+                group_telegram_id,tg["id"].get<long long>());
             if(rows.empty()) {
-                const auto exists=tx.exec_params("SELECT 1 FROM flame_chats WHERE telegram_id=$1",std::stoll(id));
+                const auto exists=tx.exec_params("SELECT 1 FROM flame_chats WHERE telegram_id=$1",group_telegram_id);
                 if(exists.empty()) return response(http::status::not_found,R"({"error":"group_not_found"})");
                 return response(http::status::forbidden,R"({"error":"not_a_group_member"})");
             }
