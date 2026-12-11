@@ -1,6 +1,6 @@
 # Flame 🔥
 
-Flame is a Telegram activity-streak bot. The active backend is being implemented in **C++20**. The Telegram Mini App remains a separate web client and is not the current development focus.
+Flame is a Telegram activity-streak bot. The active backend is being implemented in **C++20**. The Telegram Mini App lives in `web/index.html` and is served by the same C++ service at `/app`.
 
 ## Active architecture
 
@@ -13,7 +13,7 @@ Flame is a Telegram activity-streak bot. The active backend is being implemented
 
 The older TypeScript/Prisma scaffold remains in the repository as legacy material; it is not used by the active Render deployment or C++ CI build.
 
-## Implemented in the C++ backend
+## Mini App\n\n- Open the app at `https://<your-render-service>.onrender.com/app`.\n- Set `WEBAPP_URL` to that exact HTTPS URL in Render so the bot can show its Mini App button.\n- Telegram `initData` is sent to the C++ API and verified server-side; the page never trusts `initDataUnsafe` for authentication.\n- The home dashboard reads the real profile, group streaks, participant progress and wallet balance. The wallet page reads the transaction ledger. Streak restoration displays a server-calculated quote and only submits a debit after explicit confirmation.\n- Achievements and global leaderboard are clearly marked as coming soon until their backend APIs exist.\n\n## Implemented in the C++ backend
 
 - `/start` creates/updates a Flame profile using the user's real Telegram ID, name and username.
 - No separate anonymous Flame account is needed.
