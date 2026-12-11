@@ -118,6 +118,7 @@ status, restored = request("/api/groups/-900000000101/restore", method="POST", b
 assert status == 200 and restored["restoredDays"] == 5 and restored["coinsSpent"] == 50 and restored["balance"] == 50, (status, restored)
 status, wallet_after = request("/api/wallet")
 assert status == 200 and wallet_after["balance"] == 50, (status, wallet_after)
+assert any(row["delta"] == -50 and row["reason"] == "streak_restore" and row["balanceAfter"] == 50 for row in wallet_after["transactions"]), wallet_after
 status, duplicate_restore = request("/api/groups/-900000000101/restore", method="POST")
 assert status == 409 and duplicate_restore["error"] == "streak_not_restorable", (status, duplicate_restore)
 
@@ -149,6 +150,7 @@ status, replay_result = post_webhook(group_update)
 assert status == 200 and replay_result["ok"] is True, (status, replay_result)
 status, wallet_rewarded = request("/api/wallet")
 assert status == 200 and wallet_rewarded["balance"] == 55, (status, wallet_rewarded)
+assert any(row["delta"] == 5 and row["reason"] == "group_daily_streak_reward" and row["balanceAfter"] == 55 for row in wallet_rewarded["transactions"]), wallet_rewarded
 status, second_wallet = request("/api/wallet", user_id=SHARED_USER_ID)
 assert status == 200 and second_wallet["balance"] == 5, (status, second_wallet)
 status, groups_after_reward = request("/api/groups")
@@ -161,3 +163,24 @@ status, poor_restore = request("/api/groups/-900000000102/restore", user_id=UNRE
 assert status == 402 and poor_restore["error"] == "insufficient_coins", (status, poor_restore)
 status, poor_wallet = request("/api/wallet", user_id=UNRELATED_USER_ID)
 assert status == 200 and poor_wallet["balance"] == 0, (status, poor_wallet)
+
+# Support intake persists a ticket and one durable outbox delivery per admin.
+def post_callback(update):
+    data = json.dumps(update).encode()
+    headers = {"Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": "ci-webhook-secret"}
+    req = urllib.request.Request(BASE_URL + "/telegram/webhook", data=data, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=10) as response:
+        return response.status, json.loads(response.read().decode())
+
+# The CI fixture does not configure support admins; ticket persistence is still guaranteed.
+support_user = 900000000101
+status, callback = post_callback({"update_id": 700000000121, "callback_query": {
+    "id": "ci-support-callback", "from": {"id": support_user, "first_name": "CI User"},
+    "data": "support:start"
+}})
+assert status == 200 and callback["ok"] is True, (status, callback)
+status, support_message = post_webhook({"update_id": 700000000122, "message": {
+    "message_id": 2, "from": {"id": support_user, "first_name": "CI User"},
+    "chat": {"id": support_user, "type": "private"}, "text": "CI support request"
+}})
+assert status == 200 and support_message["ok"] is True, (status, support_message)
