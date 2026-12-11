@@ -276,11 +276,11 @@ static http::response<http::string_body> route(const http::request<http::string_
     const std::string target(req.target()); const auto q=target.find('?'); const auto path=target.substr(0,q);
     if(req.method()==http::verb::options) return response(http::status::no_content,"");
     if(path=="/health") return response(http::status::ok,R"({"ok":true,"service":"flame-cpp"})");
-    if(path=="/ready") { try { pqxx::connection c(db_url()); c.exec("SELECT 1"); return response(http::status::ok,R"({"ok":true,"database":"connected"})"); } catch(...) { return response(http::status::service_unavailable,R"({"ok":false})"); } }
+    if(path=="/ready") { try { pqxx::connection c(db_url()); pqxx::nontransaction tx(c); tx.exec("SELECT 1"); return response(http::status::ok,R"({"ok":true,"database":"connected"})"); } catch(...) { return response(http::status::service_unavailable,R"({"ok":false})"); } }
     if(path=="/legal/terms") return response(http::status::ok,html_page("Правила Flame","<h1>Правила проекта Flame</h1><p>Flame помогает создавать серии активности между участниками Telegram-чатов.</p><h2>Использование</h2><p>Не отправляйте спам и не пытайтесь нарушать работу сервиса. Уважайте других участников.</p><h2>Профиль</h2><p>Профиль Flame связан с вашим Telegram ID.</p><p><strong>Черновик:</strong> владелец проекта должен добавить контакты, возрастные условия и применимые юридические сведения до запуска.</p>"),"text/html; charset=utf-8");
     if(path=="/legal/privacy") return response(http::status::ok,html_page("Конфиденциальность Flame","<h1>Политика конфиденциальности Flame</h1><p>Обрабатываются Telegram ID, имя, фамилия и username (если доступны), сведения об участии в огоньках, ежедневная активность и обращения в поддержку.</p><p>Данные нужны для входа через Telegram, отображения профиля, подсчёта серий и обработки поддержки.</p><p>Данные хранятся в базе проекта и передаются Telegram при отправке сообщений ботом.</p><p><strong>Черновик:</strong> до запуска нужно указать оператора данных, сроки хранения, порядок удаления, хостинг и обработчиков.</p>"),"text/html; charset=utf-8");
     if(path=="/telegram/webhook" && req.method()==http::verb::post) {
-        const auto supplied_secret=req["X-Telegram-Bot-Api-Secret-Token"].to_string();
+        const auto secret_view=req["X-Telegram-Bot-Api-Secret-Token"]; const std::string supplied_secret(secret_view.data(),secret_view.size());
         const auto expected_secret=env("TELEGRAM_WEBHOOK_SECRET");
         if(expected_secret.empty() || supplied_secret.size()!=expected_secret.size() || CRYPTO_memcmp(supplied_secret.data(),expected_secret.data(),expected_secret.size())!=0) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
         try { auto update=json::parse(req.body()); process_update(update); return response(http::status::ok,R"({"ok":true})"); }
@@ -298,7 +298,7 @@ static http::response<http::string_body> route(const http::request<http::string_
         }
     }
     if(path=="/api/me" && req.method()==http::verb::get) {
-        auto auth=req[http::field::authorization].to_string(); const std::string prefix="Bearer ";
+        auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size()); const std::string prefix="Bearer ";
         if(auth.rfind(prefix,0)!=0) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
         json tg; if(!verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg)) return response(http::status::unauthorized,R"({"error":"invalid_init_data"})");
         try {
