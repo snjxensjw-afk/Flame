@@ -33,7 +33,7 @@ SELECT id, 'Duplicate CI support update', 700000000001
 FROM flame_users WHERE telegram_id = 900000000001
 ON CONFLICT (telegram_update_id) DO NOTHING;
 
-DO $
+DO $$
 DECLARE
   ticket_count BIGINT;
 BEGIN
@@ -42,9 +42,9 @@ BEGIN
   IF ticket_count <> 1 THEN
     RAISE EXCEPTION 'Duplicate Telegram support update created % tickets', ticket_count;
   END IF;
-END $;
+END $$;
 
-DO $
+DO $$
 DECLARE
   today_count BIGINT;
   tomorrow_count BIGINT;
