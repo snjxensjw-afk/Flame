@@ -100,6 +100,14 @@ static bool verify_init_data(const std::string& init_data, const std::string& bo
     try { user=json::parse(user_it->second); return user.contains("id") && user["id"].is_number_integer(); }
     catch (...) { return false; }
 }
+static long long optional_positive_env(const char* key) {
+    const auto value=env(key);
+    if(value.empty()) return 0;
+    std::size_t used=0;
+    const auto parsed=std::stoll(value,&used);
+    if(used!=value.size() || parsed<=0) throw std::runtime_error(std::string(key)+" must be a positive integer when configured");
+    return parsed;
+}
 static std::string db_url() {
     auto url=env("DATABASE_URL");
     // libpq accepts PostgreSQL URI values directly.
@@ -285,6 +293,15 @@ static void handle_group_message(const json& message) {
     }
     const auto best=std::max(next,streak["best_days"].as<int>());
     tx.exec_params("UPDATE flame_streaks SET current_days=$1,best_days=$2,last_day_key=$3::date,status='ACTIVE',broken_days=0,broken_at=NULL WHERE chat_id=$4",next,best,day,cid);
+    const auto daily_reward=optional_positive_env("FLAME_DAILY_REWARD_COINS");
+    if(daily_reward>0) {
+        const auto rewarded=tx.exec_params("SELECT m.user_id FROM flame_members m JOIN flame_daily_activity a ON a.chat_id=m.chat_id AND a.user_id=m.user_id AND a.day_key=$2::date WHERE m.chat_id=$1 AND m.eligible=TRUE AND m.eligible_from_day<=$2::date ORDER BY m.user_id",cid,day);
+        for(const auto& member:rewarded) {
+            const auto reward_user=member["user_id"].as<long long>();
+            const auto reward_key="daily-group-reward:"+std::to_string(cid)+":"+day+":"+std::to_string(reward_user);
+            wallet_adjust(tx,reward_user,daily_reward,"group_daily_streak_reward",reward_key);
+        }
+    }
     tx.commit();
     send_message(chat_id,"🔥 Огонёк группы: "+std::to_string(next)+" дн. Все участники отметились сегодня!");
 }
@@ -683,6 +700,7 @@ int main() {
         std::signal(SIGINT,request_shutdown);
         std::signal(SIGTERM,request_shutdown);
         curl_global_init(CURL_GLOBAL_DEFAULT);
+        optional_positive_env("FLAME_DAILY_REWARD_COINS");
         db_migrate();
         if(!env("BOT_TOKEN").empty() && !env("PUBLIC_API_URL").empty() && !env("TELEGRAM_WEBHOOK_SECRET").empty()) {
             auto hook=telegram_call("setWebhook",{{"url",env("PUBLIC_API_URL")+"/telegram/webhook"},{"secret_token",env("TELEGRAM_WEBHOOK_SECRET")},{"allowed_updates",json::array({"message","callback_query"})}});
