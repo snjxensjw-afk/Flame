@@ -287,6 +287,7 @@ static void handle_support_message(const json& message, long long telegram_updat
     send_message(user_id,admins.empty()?"✅ Обращение сохранено. Команда поддержки ещё не подключена.":"✅ Обращение сохранено и поставлено в очередь доставки поддержке.");
 }
 static void deliver_support_outbox() {
+    if(env("FLAME_DISABLE_TELEGRAM_OUTBOUND")=="1") return;
     try {
         pqxx::connection c(db_url()); pqxx::work tx(c);
         auto rows=tx.exec("SELECT id,admin_telegram_id,message_text,source_chat_id,source_message_id FROM flame_support_outbox WHERE delivered_at IS NULL AND available_at<=NOW() AND (lease_until IS NULL OR lease_until<NOW()) ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 10");
@@ -372,7 +373,7 @@ static void handle_group_message(const json& message) {
     if(!streak["last_day_key"].is_null() && streak["last_day_key"].as<std::string>()==day) { tx.commit(); return; }
     auto prev=tx.exec_params1("SELECT ($1::date - INTERVAL '1 day')::date::text AS d",day)["d"].as<std::string>();
     if(!streak["last_day_key"].is_null() && streak["last_day_key"].as<std::string>()<prev) {
-        if(streak["status"].as<std::string>()=="ACTIVE" && optional_positive_env("FLAME_RESTORE_COST")>0) {
+        if(streak["status"].as<std::string>()=="ACTIVE" && optional_positive_env("FLAME_RESTORE_COINS_PER_DAY")>0) {
             tx.exec_params("UPDATE flame_streaks SET status='BROKEN',broken_days=GREATEST(current_days,broken_days),broken_at=COALESCE(broken_at,NOW()),current_days=0 WHERE chat_id=$1",cid);
             tx.commit();
             send_message(chat_id,"🔥 Огонёк прервался. Его можно восстановить в течение установленного времени.");
