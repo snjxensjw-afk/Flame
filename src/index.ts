@@ -1,6 +1,6 @@
 import "dotenv/config";
 import express from "express";
-import { Bot, webhookCallback } from "grammy";
+import { Bot, InlineKeyboard, webhookCallback } from "grammy";
 import { PrismaClient } from "@prisma/client";
 import { recordMessage } from "./activity";
 
@@ -17,6 +17,12 @@ if (token) {
   const bot = new Bot(token);
 
   bot.command("start", async (ctx) => {
+    const webAppUrl = process.env.WEBAPP_URL;
+    if (webAppUrl) {
+      const keyboard = new InlineKeyboard().webApp("Открыть Flame 🔥", webAppUrl);
+      await ctx.reply("🔥 Добро пожаловать в Flame! Открой мини-приложение, чтобы посмотреть свои огоньки.", { reply_markup: keyboard });
+      return;
+    }
     await ctx.reply("🔥 Добро пожаловать в Flame! Добавьте меня в группу, чтобы начать общий огонёк.");
   });
 
