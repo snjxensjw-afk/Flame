@@ -11,7 +11,39 @@ SELECT id, -2, 'ci-test', 'ci-wallet-key-001', 3
 FROM flame_users WHERE telegram_id = 900000000001
 ON CONFLICT (idempotency_key) DO NOTHING;
 
-DO $$
+
+INSERT INTO flame_chats (telegram_id, kind, title, timezone)
+VALUES (-900000000001, 'supergroup', 'CI eligibility group', 'UTC')
+ON CONFLICT (telegram_id) DO NOTHING;
+
+INSERT INTO flame_members (chat_id, user_id, eligible, eligible_from_day)
+SELECT c.id, u.id, TRUE, (CURRENT_DATE + 1)
+FROM flame_chats c CROSS JOIN flame_users u
+WHERE c.telegram_id = -900000000001 AND u.telegram_id = 900000000001
+ON CONFLICT (chat_id, user_id) DO UPDATE
+SET eligible = TRUE, eligible_from_day = EXCLUDED.eligible_from_day;
+
+DO $
+DECLARE
+  today_count BIGINT;
+  tomorrow_count BIGINT;
+BEGIN
+  SELECT COUNT(*) INTO today_count
+  FROM flame_members
+  WHERE chat_id = (SELECT id FROM flame_chats WHERE telegram_id = -900000000001)
+    AND eligible = TRUE AND eligible_from_day <= CURRENT_DATE;
+
+  SELECT COUNT(*) INTO tomorrow_count
+  FROM flame_members
+  WHERE chat_id = (SELECT id FROM flame_chats WHERE telegram_id = -900000000001)
+    AND eligible = TRUE AND eligible_from_day <= CURRENT_DATE + 1;
+
+  IF today_count <> 0 OR tomorrow_count <> 1 THEN
+    RAISE EXCEPTION 'Next-day eligibility failed: today %, tomorrow %', today_count, tomorrow_count;
+  END IF;
+END $;
+
+DO $
 DECLARE
   uid BIGINT;
   balance BIGINT;
