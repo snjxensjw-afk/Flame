@@ -51,6 +51,10 @@ assert status == 200 and len(groups["groups"]) == 1, (status, groups)
 group = groups["groups"][0]
 assert group["telegramId"] == "-900000000101", group
 assert group["todayComplete"] is True, group
+assert group["flameCount"] == group["currentDays"], group
+assert group["currentDuration"] == "5 дней", group
+assert group["bestDuration"] == "6 дней", group
+assert group["restoreCost"] == 50, group
 assert group["activeTodayCount"] == 2 and group["requiredTodayCount"] == 2, group
 
 status, members = request("/api/groups/-900000000101/members")
@@ -101,9 +105,9 @@ print("Flame API integration checks passed")
 status, wallet_before = request("/api/wallet")
 assert status == 200 and wallet_before["balance"] == 100, (status, wallet_before)
 status, restored = request("/api/groups/-900000000101/restore", method="POST")
-assert status == 200 and restored["restoredDays"] == 5 and restored["coinsSpent"] == 10 and restored["balance"] == 90, (status, restored)
+assert status == 200 and restored["restoredDays"] == 5 and restored["coinsSpent"] == 50 and restored["balance"] == 50, (status, restored)
 status, wallet_after = request("/api/wallet")
-assert status == 200 and wallet_after["balance"] == 90, (status, wallet_after)
+assert status == 200 and wallet_after["balance"] == 50, (status, wallet_after)
 status, duplicate_restore = request("/api/groups/-900000000101/restore", method="POST")
 assert status == 409 and duplicate_restore["error"] == "streak_not_restorable", (status, duplicate_restore)
 
@@ -134,7 +138,7 @@ assert status == 200 and webhook_result["ok"] is True, (status, webhook_result)
 status, replay_result = post_webhook(group_update)
 assert status == 200 and replay_result["ok"] is True, (status, replay_result)
 status, wallet_rewarded = request("/api/wallet")
-assert status == 200 and wallet_rewarded["balance"] == 95, (status, wallet_rewarded)
+assert status == 200 and wallet_rewarded["balance"] == 55, (status, wallet_rewarded)
 status, second_wallet = request("/api/wallet", user_id=SHARED_USER_ID)
 assert status == 200 and second_wallet["balance"] == 5, (status, second_wallet)
 status, groups_after_reward = request("/api/groups")
