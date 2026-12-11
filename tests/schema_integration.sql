@@ -81,4 +81,11 @@ BEGIN
   END;
 END $$;
 
+DO $
+BEGIN
+  IF to_regclass('flame_support_user_recent_idx') IS NULL THEN
+    RAISE EXCEPTION 'Support rate-limit index is missing';
+  END IF;
+END $;
+
 ROLLBACK;
