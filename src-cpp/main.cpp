@@ -98,14 +98,20 @@ static std::string db_url() {
 static void db_migrate() {
     pqxx::connection conn(db_url());
     pqxx::work tx(conn);
+    tx.exec("SELECT pg_advisory_xact_lock(781245901)");
     tx.exec("CREATE TABLE IF NOT EXISTS flame_schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
-    auto applied=tx.exec("SELECT 1 FROM flame_schema_migrations WHERE version=1");
-    if (applied.empty()) {
-        std::ifstream file("migrations/001_initial.sql");
-        if (!file) throw std::runtime_error("Cannot open migrations/001_initial.sql");
+    const std::vector<std::pair<int,std::string>> migrations = {
+        {1, "migrations/001_initial.sql"},
+        {2, "migrations/002_member_daily_eligibility.sql"}
+    };
+    for (const auto& [version, path] : migrations) {
+        auto applied=tx.exec_params("SELECT 1 FROM flame_schema_migrations WHERE version=$1",version);
+        if (!applied.empty()) continue;
+        std::ifstream file(path);
+        if (!file) throw std::runtime_error("Cannot open migration: " + path);
         std::stringstream sql; sql << file.rdbuf();
         tx.exec(sql.str());
-        tx.exec("INSERT INTO flame_schema_migrations(version) VALUES(1) ON CONFLICT DO NOTHING");
+        tx.exec_params("INSERT INTO flame_schema_migrations(version) VALUES($1)",version);
     }
     tx.commit();
 }
@@ -224,12 +230,14 @@ static void handle_group_message(const json& message) {
     auto u=tx.exec_params("SELECT id FROM flame_users WHERE telegram_id=$1",user_id);
     if(c.empty()||u.empty()) { tx.commit(); return; }
     const auto cid=c[0]["id"].as<long long>(), uid=u[0]["id"].as<long long>();
-    auto m=tx.exec_params("SELECT eligible FROM flame_members WHERE chat_id=$1 AND user_id=$2",cid,uid);
-    if(m.empty()||!m[0]["eligible"].as<bool>()) { tx.commit(); return; }
     auto day=tx.exec_params1("SELECT (NOW() AT TIME ZONE $1)::date::text AS day",c[0]["timezone"].as<std::string>())["day"].as<std::string>();
+    auto m=tx.exec_params("SELECT eligible,eligible_from_day::text AS eligible_from_day FROM flame_members WHERE chat_id=$1 AND user_id=$2",cid,uid);
+    if(m.empty()||!m[0]["eligible"].as<bool>()) { tx.commit(); return; }
+    // Joining today activates participation tomorrow in the chat's local timezone.
+    if(m[0]["eligible_from_day"].as<std::string>() > day) { tx.commit(); return; }
     tx.exec_params("INSERT INTO flame_daily_activity(chat_id,user_id,day_key) VALUES($1,$2,$3::date) ON CONFLICT DO NOTHING",cid,uid,day);
-    auto eligible=tx.exec_params1("SELECT COUNT(*) AS n FROM flame_members WHERE chat_id=$1 AND eligible=TRUE",cid)["n"].as<int>();
-    auto active=tx.exec_params1("SELECT COUNT(*) AS n FROM flame_daily_activity a JOIN flame_members m ON m.chat_id=a.chat_id AND m.user_id=a.user_id AND m.eligible=TRUE WHERE a.chat_id=$1 AND a.day_key=$2::date",cid,day)["n"].as<int>();
+    auto eligible=tx.exec_params1("SELECT COUNT(*) AS n FROM flame_members WHERE chat_id=$1 AND eligible=TRUE AND eligible_from_day<=$2::date",cid,day)["n"].as<int>();
+    auto active=tx.exec_params1("SELECT COUNT(*) AS n FROM flame_daily_activity a JOIN flame_members m ON m.chat_id=a.chat_id AND m.user_id=a.user_id AND m.eligible=TRUE AND m.eligible_from_day<=$2::date WHERE a.chat_id=$1 AND a.day_key=$2::date",cid,day)["n"].as<int>();
     if(eligible<2||active<eligible) { tx.commit(); return; }
     tx.exec_params("INSERT INTO flame_streaks(chat_id) VALUES($1) ON CONFLICT DO NOTHING",cid);
     auto streak=tx.exec_params1("SELECT current_days,best_days,last_day_key::text AS last_day_key FROM flame_streaks WHERE chat_id=$1 FOR UPDATE",cid);
@@ -290,8 +298,9 @@ static void process_update(const json& update) {
             t.exec_params("INSERT INTO flame_chats(telegram_id,kind,title,timezone) VALUES($1,$2,$3,$4) ON CONFLICT(telegram_id) DO UPDATE SET title=EXCLUDED.title",chat_id,type,text_or_empty(chat,"title"),env("DEFAULT_TIMEZONE","Europe/Berlin"));
             auto cid=t.exec_params1("SELECT id FROM flame_chats WHERE telegram_id=$1",chat_id)["id"].as<long long>();
             auto uid=t.exec_params1("SELECT id FROM flame_users WHERE telegram_id=$1",from["id"].get<long long>())["id"].as<long long>();
-            t.exec_params("INSERT INTO flame_members(chat_id,user_id,eligible) VALUES($1,$2,TRUE) ON CONFLICT(chat_id,user_id) DO UPDATE SET eligible=TRUE",cid,uid); t.commit();
-            send_message(chat_id,"🔥 Ты присоединился к огоньку! Теперь твои сообщения будут учитываться."); return;
+            auto activation_day=t.exec_params1("SELECT ((NOW() AT TIME ZONE $1)::date + 1)::text AS day",env("DEFAULT_TIMEZONE","Europe/Berlin"))["day"].as<std::string>();
+            t.exec_params("INSERT INTO flame_members(chat_id,user_id,eligible,eligible_from_day) VALUES($1,$2,TRUE,$3::date) ON CONFLICT(chat_id,user_id) DO UPDATE SET eligible=TRUE,eligible_from_day=EXCLUDED.eligible_from_day",cid,uid,activation_day); t.commit();
+            send_message(chat_id,"🔥 Ты присоединился к огоньку! Ты уже в списке участников, а засчитываться для ежедневного огонька начнёшь с завтрашнего дня."); return;
         }
         if(txt=="/leave" || txt.rfind("/leave@",0)==0) {
             pqxx::connection c(db_url()); pqxx::work t(c); auto rows=t.exec_params("UPDATE flame_members m SET eligible=FALSE FROM flame_chats ch,flame_users u WHERE m.chat_id=ch.id AND m.user_id=u.id AND ch.telegram_id=$1 AND u.telegram_id=$2",chat_id,from["id"].get<long long>()); t.commit();
