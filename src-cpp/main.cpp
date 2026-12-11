@@ -101,7 +101,8 @@ static void db_migrate() {
     tx.exec("CREATE TABLE IF NOT EXISTS flame_schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
     const std::vector<std::pair<int,std::string>> migrations = {
         {1, "migrations/001_initial.sql"},
-        {2, "migrations/002_member_daily_eligibility.sql"}
+        {2, "migrations/002_member_daily_eligibility.sql"},
+        {3, "migrations/003_support_rate_limit_index.sql"}
     };
     for (const auto& [version, path] : migrations) {
         auto applied=tx.exec_params("SELECT 1 FROM flame_schema_migrations WHERE version=$1",version);
