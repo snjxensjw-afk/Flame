@@ -63,6 +63,12 @@ assert status == 200 and profile["telegramId"] == str(SHARED_USER_ID), (status, 
 status, hidden = request(f"/api/profile/{UNRELATED_USER_ID}")
 assert status == 404, (status, hidden)
 
+status, malformed_profile = request("/api/profile/--900000000103")
+assert status == 400 and malformed_profile["error"] == "invalid_id", (status, malformed_profile)
+
+status, overflowing_profile = request("/api/profile/999999999999999999999999999999999999")
+assert status == 400 and overflowing_profile["error"] == "invalid_id", (status, overflowing_profile)
+
 status, denied_members = request("/api/groups/-900000000101/members", user_id=UNRELATED_USER_ID)
 assert status == 403, (status, denied_members)
 
