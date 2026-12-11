@@ -23,7 +23,7 @@ WHERE c.telegram_id = -900000000001 AND u.telegram_id = 900000000001
 ON CONFLICT (chat_id, user_id) DO UPDATE
 SET eligible = TRUE, eligible_from_day = EXCLUDED.eligible_from_day;
 
-DO $
+DO $$
 DECLARE
   today_count BIGINT;
   tomorrow_count BIGINT;
@@ -41,9 +41,9 @@ BEGIN
   IF today_count <> 0 OR tomorrow_count <> 1 THEN
     RAISE EXCEPTION 'Next-day eligibility failed: today %, tomorrow %', today_count, tomorrow_count;
   END IF;
-END $;
+END $$;
 
-DO $
+DO $$
 DECLARE
   uid BIGINT;
   balance BIGINT;
