@@ -1,6 +1,6 @@
 import "dotenv/config";
 import express from "express";
-import { Bot, InlineKeyboard, webhookCallback } from "grammy";
+import { Bot, Context, InlineKeyboard, webhookCallback } from "grammy";
 import { PrismaClient } from "@prisma/client";
 import { recordMessage } from "./activity";
 import { setParticipation } from "./membership";
@@ -17,7 +17,7 @@ app.get("/health", (_req, res) => res.status(200).json({ ok: true, service: "fla
 if (token) {
   const bot = new Bot(token);
 
-  function groupInput(ctx: any) {
+  function groupInput(ctx: Context) {
     const chat = ctx.chat;
     const user = ctx.from;
     if (!user || (chat.type !== "group" && chat.type !== "supergroup")) return null;
@@ -75,9 +75,12 @@ if (token) {
       await ctx.reply("В этой группе огонёк ещё не создан. Напиши /join, чтобы начать.");
       return;
     }
+    const user = await prisma.user.findUnique({
+      where: { telegramId: input.userId },
+      select: { id: true }
+    });
+    const enrolled = user ? chat.members.some((member) => member.userId === user.id) : false;
     const streak = chat.streaks[0];
-    const enrolled = chat.members.some((member) => member.userId ===
-      (await prisma.user.findUnique({ where: { telegramId: input.userId }, select: { id: true } }))?.id);
     await ctx.reply(`🔥 Огонёк: ${streak?.currentDays ?? 0} дн.\nУчастников: ${chat.members.length}\nТвой статус: ${enrolled ? "участвуешь" : "не участвуешь"}\n/join — вступить, /leave — выйти.`);
   });
 
