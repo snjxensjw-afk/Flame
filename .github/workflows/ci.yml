@@ -9,15 +9,41 @@ on:
 jobs:
   cpp-backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: flame
+          POSTGRES_PASSWORD: flame_ci_password
+          POSTGRES_DB: flame_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U flame -d flame_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: flame
+      PGPASSWORD: flame_ci_password
+      PGDATABASE: flame_test
     steps:
       - uses: actions/checkout@v4
       - name: Install C++ dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ libboost-system-dev libssl-dev libcurl4-openssl-dev libpqxx-dev libpq-dev nlohmann-json3-dev pkg-config
+          sudo apt-get install -y cmake g++ libboost-system-dev libssl-dev libcurl4-openssl-dev libpqxx-dev libpq-dev nlohmann-json3-dev pkg-config postgresql-client
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build --parallel 2
+      - name: Apply database migration twice
+        run: |
+          psql -v ON_ERROR_STOP=1 -f migrations/001_initial.sql
+          psql -v ON_ERROR_STOP=1 -f migrations/001_initial.sql
+      - name: Verify PostgreSQL constraints and wallet idempotency
+        run: psql -v ON_ERROR_STOP=1 -f tests/schema_integration.sql
       - name: Build production Docker image
         run: docker build -t flame-api:ci .
