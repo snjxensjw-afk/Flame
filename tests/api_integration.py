@@ -106,3 +106,36 @@ status, wallet_after = request("/api/wallet")
 assert status == 200 and wallet_after["balance"] == 90, (status, wallet_after)
 status, duplicate_restore = request("/api/groups/-900000000101/restore", method="POST")
 assert status == 409 and duplicate_restore["error"] == "streak_not_restorable", (status, duplicate_restore)
+
+# Completing a group's daily streak grants each eligible participant one
+# idempotent reward. Replaying the same Telegram update cannot pay twice.
+def post_webhook(update):
+    data = json.dumps(update).encode()
+    headers = {
+        "Content-Type": "application/json",
+        "X-Telegram-Bot-Api-Secret-Token": "ci-webhook-secret",
+    }
+    req = urllib.request.Request(BASE_URL + "/telegram/webhook", data=data, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=10) as response:
+        return response.status, json.loads(response.read().decode())
+
+
+group_update = {
+    "update_id": 700000000111,
+    "message": {
+        "message_id": 1,
+        "from": {"id": USER_ID, "first_name": "CI User", "username": f"ci_{USER_ID}"},
+        "chat": {"id": -900000000101, "type": "supergroup", "title": "CI API Group"},
+        "text": "daily activity",
+    },
+}
+status, webhook_result = post_webhook(group_update)
+assert status == 200 and webhook_result["ok"] is True, (status, webhook_result)
+status, replay_result = post_webhook(group_update)
+assert status == 200 and replay_result["ok"] is True, (status, replay_result)
+status, wallet_rewarded = request("/api/wallet")
+assert status == 200 and wallet_rewarded["balance"] == 95, (status, wallet_rewarded)
+status, second_wallet = request("/api/wallet", user_id=SHARED_USER_ID)
+assert status == 200 and second_wallet["balance"] == 5, (status, second_wallet)
+status, groups_after_reward = request("/api/groups")
+assert status == 200 and groups_after_reward["groups"][0]["currentDays"] == 6, (status, groups_after_reward)
