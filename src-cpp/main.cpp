@@ -341,8 +341,11 @@ static void handle_support_admin_command(long long admin_id,const std::string& c
         reply.erase(0,first);
         tx.exec_params("INSERT INTO flame_support_ticket_messages(ticket_id,author_telegram_id,body) VALUES($1,$2,$3)",ticket_id,admin_id,reply);
         tx.commit();
-        auto sent=telegram_call("sendMessage",{{"chat_id",user_id},{"text","Ответ поддержки по обращению #"+std::to_string(ticket_id)+":\n\n"+reply}});
-        send_message(admin_id,sent.value("ok",false)?"Ответ отправлен пользователю.":"Ответ сохранён, но Telegram не подтвердил доставку.");
+        if(env("FLAME_DISABLE_TELEGRAM_OUTBOUND")=="1") send_message(admin_id,"Ответ сохранён (доставка отключена в тестовом режиме).");
+        else {
+            auto sent=telegram_call("sendMessage",{{"chat_id",user_id},{"text","Ответ поддержки по обращению #"+std::to_string(ticket_id)+":\n\n"+reply}});
+            send_message(admin_id,sent.value("ok",false)?"Ответ отправлен пользователю.":"Ответ сохранён, но Telegram не подтвердил доставку.");
+        }
     } catch(const std::exception& e) { std::cerr<<"Support command error: "<<e.what()<<std::endl; send_message(admin_id,"Не удалось обработать команду поддержки."); }
 }
 
