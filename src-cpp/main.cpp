@@ -303,7 +303,9 @@ static void process_update_body(const json& update) {
     if(type=="group" || type=="supergroup") {
         if(txt=="/join" || txt.rfind("/join@",0)==0) {
             pqxx::connection c(db_url()); pqxx::work t(c); upsert_user(t,from);
-            t.exec_params("INSERT INTO flame_chats(telegram_id,kind,title,timezone) VALUES($1,$2,$3,$4) ON CONFLICT(telegram_id) DO UPDATE SET title=EXCLUDED.title",chat_id,type,text_or_empty(chat,"title"),env("DEFAULT_TIMEZONE","Europe/Berlin"));
+            auto configured_timezone=env("DEFAULT_TIMEZONE","Europe/Berlin");
+            if(t.exec_params("SELECT 1 FROM pg_timezone_names WHERE name=$1",configured_timezone).empty()) configured_timezone="Europe/Berlin";
+            t.exec_params("INSERT INTO flame_chats(telegram_id,kind,title,timezone) VALUES($1,$2,$3,$4) ON CONFLICT(telegram_id) DO UPDATE SET title=EXCLUDED.title",chat_id,type,text_or_empty(chat,"title"),configured_timezone);
             auto cid=t.exec_params1("SELECT id FROM flame_chats WHERE telegram_id=$1",chat_id)["id"].as<long long>();
             t.exec_params("SELECT pg_advisory_xact_lock($1)",cid);
             auto uid=t.exec_params1("SELECT id FROM flame_users WHERE telegram_id=$1",from["id"].get<long long>())["id"].as<long long>();
