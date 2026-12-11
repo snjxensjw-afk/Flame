@@ -26,5 +26,9 @@ services:
         sync: false
       - key: SUPPORT_ADMIN_IDS
         sync: false
+      - key: FLAME_RESTORE_COST
+        sync: false
+      - key: FLAME_RESTORE_WINDOW_HOURS
+        value: "24"
       - key: DEFAULT_TIMEZONE
         value: Europe/Berlin
