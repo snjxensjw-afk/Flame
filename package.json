@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
+    "worker:expire": "node dist/expire.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma db push"
   },
