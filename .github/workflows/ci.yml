@@ -112,6 +112,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -c "SELECT version FROM flame_schema_migrations WHERE version=7" | grep -q 7
           BOT_TOKEN="ci-test-token" python3 tests/api_integration.py
           psql -v ON_ERROR_STOP=1 -c "SELECT 1 FROM flame_support_outbox WHERE admin_telegram_id=900000000199 AND delivered_at IS NULL" | grep -q 1
+          SUPPORT_TEST_TICKET_ID="$(psql -Atc "SELECT id FROM flame_support_tickets WHERE message='CI support request' ORDER BY id DESC LIMIT 1")" SUPPORT_ADMIN_TEST_ID=900000000199 python3 tests/support_admin_integration.py
+          psql -Atc "SELECT status FROM flame_support_tickets WHERE message='CI support request' ORDER BY id DESC LIMIT 1" | grep -q CLOSED
+          psql -Atc "SELECT COUNT(*) FROM flame_support_ticket_messages WHERE body='CI reply'" | grep -q 1
           kill -TERM "$APP_PID"
           wait "$APP_PID"
           ! kill -0 "$APP_PID" 2>/dev/null
