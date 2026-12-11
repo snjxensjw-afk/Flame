@@ -18,5 +18,9 @@ CREATE TRIGGER flame_wallet_ledger_no_update
 BEFORE UPDATE OR DELETE ON flame_wallet_transactions
 FOR EACH ROW EXECUTE FUNCTION flame_wallet_ledger_immutable();
 
-ALTER TABLE flame_streaks
-  ADD CONSTRAINT flame_streaks_broken_days_nonnegative CHECK (broken_days >= 0);
+DO $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='flame_streaks_broken_days_nonnegative') THEN
+    ALTER TABLE flame_streaks ADD CONSTRAINT flame_streaks_broken_days_nonnegative CHECK (broken_days >= 0);
+  END IF;
+END $;
