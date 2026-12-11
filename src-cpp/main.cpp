@@ -312,7 +312,7 @@ static http::response<http::string_body> route(const http::request<http::string_
         } catch(...) { return response(http::status::internal_server_error,R"({"error":"database_error"})"); }
     }
     if(path.rfind("/api/profile/",0)==0 && req.method()==http::verb::get) {
-        auto auth=req[http::field::authorization].to_string(); const std::string prefix="Bearer "; json tg;
+        auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size()); const std::string prefix="Bearer "; json tg;
         if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg)) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
         try {
             auto id=path.substr(std::string("/api/profile/").size()); if(id.empty()||!std::all_of(id.begin(),id.end(),::isdigit)) return response(http::status::bad_request,R"({"error":"invalid_id"})");
