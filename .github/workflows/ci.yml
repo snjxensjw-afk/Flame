@@ -58,8 +58,8 @@ jobs:
       - name: Seed authenticated API integration fixtures
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
-          INSERT INTO flame_users (telegram_id,username,first_name) VALUES
-            (900000000101,'ci_900000000101','CI User'),
+          INSERT INTO flame_users (telegram_id,username,first_name,coins) VALUES
+            (900000000101,'ci_900000000101','CI User',100),
             (900000000102,'ci_900000000102','Shared User'),
             (900000000103,'ci_900000000103','Unrelated User')
           ON CONFLICT (telegram_id) DO NOTHING;
@@ -79,12 +79,14 @@ jobs:
           INSERT INTO flame_streaks (chat_id,current_days,best_days,last_day_key,status)
           SELECT id,4,6,CURRENT_DATE,'ACTIVE' FROM flame_chats WHERE telegram_id=-900000000101
           ON CONFLICT (chat_id) DO UPDATE SET current_days=4,best_days=6,last_day_key=CURRENT_DATE,status='ACTIVE';
+          UPDATE flame_streaks SET current_days=0,broken_days=5,broken_at=NOW(),last_day_key=CURRENT_DATE-2,status='BROKEN'
+          WHERE chat_id=(SELECT id FROM flame_chats WHERE telegram_id=-900000000101);
           SQL
       - name: Verify C++ startup, readiness, and versioned migration
         run: |
-          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" BOT_TOKEN="ci-test-token" WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
+          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" BOT_TOKEN="ci-test-token" FLAME_RESTORE_COST=10 FLAME_RESTORE_WINDOW_HOURS=24 WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
           APP_PID=$!
-          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+          trap 'kill -TERM "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:3099/ready; then
               break
