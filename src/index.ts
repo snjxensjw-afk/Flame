@@ -3,6 +3,7 @@ import express from "express";
 import { Bot, InlineKeyboard, webhookCallback } from "grammy";
 import { PrismaClient } from "@prisma/client";
 import { recordMessage } from "./activity";
+import { setParticipation } from "./membership";
 
 const prisma = new PrismaClient();
 const app = express();
@@ -16,6 +17,20 @@ app.get("/health", (_req, res) => res.status(200).json({ ok: true, service: "fla
 if (token) {
   const bot = new Bot(token);
 
+  function groupInput(ctx: any) {
+    const chat = ctx.chat;
+    const user = ctx.from;
+    if (!user || (chat.type !== "group" && chat.type !== "supergroup")) return null;
+    return {
+      chatId: String(chat.id),
+      chatKind: chat.type === "group" ? "GROUP" as const : "SUPERGROUP" as const,
+      chatTitle: chat.title,
+      userId: String(user.id),
+      username: user.username,
+      firstName: user.first_name
+    };
+  }
+
   bot.command("start", async (ctx) => {
     const webAppUrl = process.env.WEBAPP_URL;
     if (webAppUrl) {
@@ -26,8 +41,48 @@ if (token) {
     await ctx.reply("🔥 Добро пожаловать в Flame! Добавьте меня в группу, чтобы начать общий огонёк.");
   });
 
+  bot.command("join", async (ctx) => {
+    const input = groupInput(ctx);
+    if (!input) {
+      await ctx.reply("Команда /join работает внутри группы.");
+      return;
+    }
+    await setParticipation(prisma, input, true);
+    await ctx.reply("🔥 Ты присоединился к огоньку! Теперь твои сообщения будут учитываться.");
+  });
+
+  bot.command("leave", async (ctx) => {
+    const input = groupInput(ctx);
+    if (!input) {
+      await ctx.reply("Команда /leave работает внутри группы.");
+      return;
+    }
+    await setParticipation(prisma, input, false);
+    await ctx.reply("Ты вышел из огонька. Твои сообщения больше не учитываются.");
+  });
+
+  bot.command("status", async (ctx) => {
+    const input = groupInput(ctx);
+    if (!input) {
+      await ctx.reply("Статус огонька группы можно посмотреть внутри группы.");
+      return;
+    }
+    const chat = await prisma.chat.findUnique({
+      where: { telegramId: input.chatId },
+      include: { streaks: true, members: { where: { eligible: true } } }
+    });
+    if (!chat) {
+      await ctx.reply("В этой группе огонёк ещё не создан. Напиши /join, чтобы начать.");
+      return;
+    }
+    const streak = chat.streaks[0];
+    const enrolled = chat.members.some((member) => member.userId ===
+      (await prisma.user.findUnique({ where: { telegramId: input.userId }, select: { id: true } }))?.id);
+    await ctx.reply(`🔥 Огонёк: ${streak?.currentDays ?? 0} дн.\nУчастников: ${chat.members.length}\nТвой статус: ${enrolled ? "участвуешь" : "не участвуешь"}\n/join — вступить, /leave — выйти.`);
+  });
+
   bot.command("help", async (ctx) => {
-    await ctx.reply("Огонёк группы засчитывается, когда каждый участник, подключённый к серии, написал хотя бы одно сообщение за календарный день.");
+    await ctx.reply("Команды Flame:\n/join — вступить в огонёк группы\n/leave — выйти из огонька\n/status — посмотреть серию и участников.\nСерия засчитывается, когда каждый участник огонька отправил хотя бы одно сообщение за календарный день.");
   });
 
   bot.on("message", async (ctx) => {
@@ -40,13 +95,13 @@ if (token) {
     const result = await recordMessage(prisma, {
       chatId: String(chat.id),
       chatKind: chat.type === "group" ? "GROUP" : "SUPERGROUP",
-      chatTitle: "title" in chat ? chat.title : undefined,
+      chatTitle: chat.title,
       userId: String(sender.id),
       username: sender.username,
       firstName: sender.first_name
     });
 
-    if (result.completed && !result.alreadyCounted) {
+    if (result.tracked && result.completed && !result.alreadyCounted) {
       await ctx.reply(`🔥 Огонёк группы: ${result.currentDays} дн. Все участники отметились сегодня!`);
     }
   });
