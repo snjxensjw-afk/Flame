@@ -25,6 +25,10 @@ services:
         generateValue: true
       - key: WEBAPP_URL
         sync: false
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: SUPPORT_ADMIN_IDS
+        sync: false
       - key: DEFAULT_TIMEZONE
         value: Europe/Berlin
 
