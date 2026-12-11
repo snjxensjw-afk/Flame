@@ -298,7 +298,8 @@ static void process_update(const json& update) {
             t.exec_params("INSERT INTO flame_chats(telegram_id,kind,title,timezone) VALUES($1,$2,$3,$4) ON CONFLICT(telegram_id) DO UPDATE SET title=EXCLUDED.title",chat_id,type,text_or_empty(chat,"title"),env("DEFAULT_TIMEZONE","Europe/Berlin"));
             auto cid=t.exec_params1("SELECT id FROM flame_chats WHERE telegram_id=$1",chat_id)["id"].as<long long>();
             auto uid=t.exec_params1("SELECT id FROM flame_users WHERE telegram_id=$1",from["id"].get<long long>())["id"].as<long long>();
-            auto activation_day=t.exec_params1("SELECT ((NOW() AT TIME ZONE $1)::date + 1)::text AS day",env("DEFAULT_TIMEZONE","Europe/Berlin"))["day"].as<std::string>();
+            auto chat_timezone=t.exec_params1("SELECT timezone FROM flame_chats WHERE id=$1",cid)["timezone"].as<std::string>();
+            auto activation_day=t.exec_params1("SELECT ((NOW() AT TIME ZONE $1)::date + 1)::text AS day",chat_timezone)["day"].as<std::string>();
             t.exec_params("INSERT INTO flame_members(chat_id,user_id,eligible,eligible_from_day) VALUES($1,$2,TRUE,$3::date) ON CONFLICT(chat_id,user_id) DO UPDATE SET eligible=TRUE,eligible_from_day=EXCLUDED.eligible_from_day",cid,uid,activation_day); t.commit();
             send_message(chat_id,"🔥 Ты присоединился к огоньку! Ты уже в списке участников, а засчитываться для ежедневного огонька начнёшь с завтрашнего дня."); return;
         }
