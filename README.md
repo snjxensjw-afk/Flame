@@ -1,34 +1,38 @@
 # Flame 🔥
 
-Telegram group streak bot with an early Mini App interface.
+Telegram group streak bot. The current development focus is backend logic; the Mini App is only a placeholder and is not being expanded yet.
 
-## Current MVP behavior
-- Group and supergroup messages are recorded when Telegram delivers them to the bot.
-- Each sender who has written in a group is currently enrolled as an eligible participant.
-- A calendar day completes when every enrolled participant has sent at least one non-command message that day.
-- Daily boundaries use the chat's configured IANA timezone (default: Europe/Berlin).
-- Duplicate messages from the same user on the same day do not create extra activity records.
-- The Mini App in `web/` is currently a visual prototype and does not yet load live account data.
+## Current backend behavior
+- A person explicitly joins a group streak with `/join`; `/leave` opts out.
+- Only opted-in participants count toward that group's daily streak.
+- Every enrolled participant must send at least one non-command message per local calendar day.
+- Duplicate Telegram webhook update IDs are ignored.
+- Chat timezone is stored in the database; new chats default to `Europe/Berlin`.
+- An hourly Render cron worker marks a streak broken after a full missed calendar day.
+- `/status` reports the current streak and enrolled participant count.
 
-## Important Telegram limitation
-The current Bot API implementation does **not** track ordinary conversations between two people in their private Telegram DMs. A bot cannot read arbitrary private chats. Private-chat tracking would require a supported Telegram Business integration and explicit authorization; it is not implemented yet.
+## Telegram limitations and setup
+- This Bot API implementation tracks groups and supergroups only. It does not read arbitrary private DMs.
+- Telegram bots must be able to receive ordinary group messages. For group-wide tracking, disable Privacy Mode for the bot via BotFather (or grant appropriate admin permissions), then re-add the bot if Telegram requires it.
+- Members must use `/join` to opt in. This avoids silently enrolling every person who ever sends a message.
+- The Mini App is not connected to live data yet.
 
 ## Stack
 - Node.js 20+
 - TypeScript + Express + grammY
 - PostgreSQL + Prisma
-- Static Telegram Mini App prototype in `web/`
+- Render web service and hourly cron worker
 
 ## Local development
 1. Copy `.env.example` to `.env`.
 2. Set `DATABASE_URL`, `BOT_TOKEN`, and `TELEGRAM_WEBHOOK_SECRET`.
 3. Install dependencies: `npm install`.
 4. Generate Prisma client: `npm run db:generate`.
-5. Apply the initial schema: `npm run db:migrate`.
+5. Apply the early development schema: `npm run db:migrate`.
 6. Start the API: `npm run dev`.
 
 ## Deployment
-Deploy the API as a Render Web Service with managed PostgreSQL. Set Telegram's webhook URL to `https://YOUR_API_HOST/telegram/webhook` and use the same secret in Render and Telegram's webhook configuration. Serve `web/` as a static site and configure its URL as the Telegram Mini App URL.
+Deploy the Render Blueprint from `render.yaml`. Configure Telegram's webhook URL as `https://YOUR_API_HOST/telegram/webhook`, using the generated `TELEGRAM_WEBHOOK_SECRET`. Set `WEBAPP_URL` to the hosted Mini App URL.
 
 ## Not production-ready yet
-Before launch, implement Telegram Mini App init-data validation, participant join/leave synchronization, durable streak expiry and restoration, wallet transaction endpoints, privacy controls, rate limits, database migrations, and automated tests. The current schema push script is suitable only for early development; production should use reviewed Prisma migrations.
+Flame still needs automated tests, durable and reviewed SQL migrations, race-condition retry handling, complete participant removal handling, Flame Coins earning/spending and restoration flows, Telegram Mini App init-data validation, and operational monitoring. The current `db:push` command is for early development only; do not use it as a long-term production migration strategy.
