@@ -85,7 +85,7 @@ future_auth = make_init_data(USER_ID, int(time.time()) + 60)
 status, future = request("/api/me", init_data=future_auth)
 assert status == 401, (status, future)
 
-tampered_auth = make_init_data(USER_ID).replace("auth_date=", "auth_date=1")
+tampered_auth = make_init_data(USER_ID).replace(f"ci_{USER_ID}", f"xx_{USER_ID}")
 status, tampered = request("/api/me", init_data=tampered_auth)
 assert status == 401, (status, tampered)
 
