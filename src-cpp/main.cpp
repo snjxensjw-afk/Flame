@@ -566,9 +566,10 @@ static void serve(tcp::socket socket) {
         const auto origin_view=req[http::field::origin];
         const std::string request_origin(origin_view.data(),origin_view.size());
         const auto allowed_origin=url_origin(env("WEBAPP_URL"));
-        if(!request_origin.empty() && !allowed_origin.empty() && request_origin==allowed_origin) {
-            res.set(http::field::access_control_allow_origin,allowed_origin);
+        if(!request_origin.empty()) {
             res.set(http::field::vary,"Origin");
+            if(!allowed_origin.empty() && request_origin==allowed_origin)
+                res.set(http::field::access_control_allow_origin,allowed_origin);
         }
         http::write(socket,res);
         beast::error_code ec; socket.shutdown(tcp::socket::shutdown_send,ec);
