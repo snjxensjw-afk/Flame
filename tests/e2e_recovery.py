@@ -41,6 +41,10 @@ def ready():
     except (urllib.error.URLError, TimeoutError, ConnectionError):
         return False
 
+def mock_state():
+    with urllib.request.urlopen("http://127.0.0.1:3088/state", timeout=5) as response:
+        return json.loads(response.read().decode())
+
 def main():
     env = os.environ.copy()
     env.update({
@@ -73,14 +77,24 @@ def main():
         _, blocked_headers = http_get("/health", "https://attacker.example")
         assert blocked_headers.get("Access-Control-Allow-Origin") is None
         assert sql("SELECT version FROM flame_schema_migrations WHERE version=8") == "8"
+        wait_until(lambda: mock_state()["webhookUrl"] == "https://api.example/telegram/webhook", "Telegram webhook registration")
+        bad_webhook = urllib.request.Request(BASE_URL + "/telegram/webhook", data=b'{"update_id":123}', headers={"Content-Type":"application/json"}, method="POST")
+        try:
+            urllib.request.urlopen(bad_webhook, timeout=5)
+            raise AssertionError("Webhook accepted a request without the Telegram secret")
+        except urllib.error.HTTPError as error:
+            assert error.code == 401
 
         api_env = env.copy()
         subprocess.run([sys.executable, os.path.join(ROOT, "tests/api_integration.py")], env=api_env, check=True)
 
         wait_until(
-            lambda: sql("SELECT COUNT(*) FROM flame_support_outbox WHERE admin_telegram_id=900000000199 AND delivered_at IS NOT NULL AND summary_sent_at IS NOT NULL AND attempts >= 2") == "1",
-            "support delivery retry after temporary Telegram failure",
+            lambda: sql("SELECT COUNT(*) FROM flame_support_outbox WHERE admin_telegram_id=900000000199 AND delivered_at IS NOT NULL AND summary_sent_at IS NOT NULL AND attempts >= 3") == "1",
+            "support summary and original-message copy retry after temporary Telegram failures",
         )
+        state = mock_state()
+        assert state["successfulSummaries"] == 1, state
+        assert state["copyAttempts"] >= 2, state
         ticket_id = sql("SELECT id FROM flame_support_tickets WHERE message='CI support request' ORDER BY id DESC LIMIT 1")
         admin_env = env.copy()
         admin_env.update({"SUPPORT_TEST_TICKET_ID": ticket_id, "SUPPORT_ADMIN_TEST_ID": str(ADMIN_ID)})
