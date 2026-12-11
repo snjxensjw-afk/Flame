@@ -314,6 +314,37 @@ static void deliver_support_outbox() {
     } catch(const std::exception& e) { std::cerr<<"Support outbox error: "<<e.what()<<std::endl; }
 }
 
+static bool configured_support_admin(long long id) {
+    std::stringstream stream(env("SUPPORT_ADMIN_IDS")); std::string item;
+    while(std::getline(stream,item,',')) { try { if(std::stoll(item)==id) return true; } catch(...) {} }
+    return false;
+}
+static void handle_support_admin_command(long long admin_id,const std::string& command) {
+    std::istringstream input(command); std::string action; long long ticket_id=0;
+    input>>action>>ticket_id;
+    if(ticket_id<=0) { send_message(admin_id,"Формат: /reply НОМЕР текст или /close НОМЕР"); return; }
+    try {
+        pqxx::connection c(db_url()); pqxx::work tx(c);
+        auto ticket=tx.exec_params("SELECT u.telegram_id FROM flame_support_tickets t JOIN flame_users u ON u.id=t.user_id WHERE t.id=$1 AND t.status='OPEN' FOR UPDATE OF t",ticket_id);
+        if(ticket.empty()) { tx.commit(); send_message(admin_id,"Открытое обращение не найдено."); return; }
+        const auto user_id=ticket[0]["telegram_id"].as<long long>();
+        if(action=="/close") {
+            tx.exec_params("UPDATE flame_support_tickets SET status='CLOSED',closed_at=NOW() WHERE id=$1",ticket_id);
+            tx.commit(); send_message(admin_id,"Обращение #"+std::to_string(ticket_id)+" закрыто.");
+            send_message(user_id,"Ваше обращение #"+std::to_string(ticket_id)+" закрыто поддержкой."); return;
+        }
+        if(action!="/reply") { tx.commit(); return; }
+        std::string reply; std::getline(input,reply);
+        const auto first=reply.find_first_not_of(" ");
+        if(first==std::string::npos) { tx.commit(); send_message(admin_id,"Добавь текст: /reply НОМЕР текст"); return; }
+        reply.erase(0,first);
+        tx.exec_params("INSERT INTO flame_support_ticket_messages(ticket_id,author_telegram_id,body) VALUES($1,$2,$3)",ticket_id,admin_id,reply);
+        tx.commit();
+        auto sent=telegram_call("sendMessage",{{"chat_id",user_id},{"text","Ответ поддержки по обращению #"+std::to_string(ticket_id)+":\n\n"+reply}});
+        send_message(admin_id,sent.value("ok",false)?"Ответ отправлен пользователю.":"Ответ сохранён, но Telegram не подтвердил доставку.");
+    } catch(const std::exception& e) { std::cerr<<"Support command error: "<<e.what()<<std::endl; send_message(admin_id,"Не удалось обработать команду поддержки."); }
+}
+
 static void handle_group_message(const json& message) {
     const auto from=message.value("from",json::object()); const auto chat=message.value("chat",json::object());
     if (!from.contains("id") || !chat.contains("id") || from.value("is_bot",false)) return;
@@ -388,6 +419,8 @@ static void process_update_body(const json& update) {
     const auto type=chat.value("type",std::string{});
     const auto txt=text_or_empty(message,"text");
     if(type=="private") {
+        const auto private_user_id=from["id"].get<long long>();
+        if(configured_support_admin(private_user_id) && (txt.rfind("/reply",0)==0 || txt.rfind("/close",0)==0)) { handle_support_admin_command(private_user_id,txt); return; }
         pqxx::connection c(db_url()); pqxx::work t(c); upsert_user(t,from);
         auto u=t.exec_params1("SELECT awaiting_support FROM flame_users WHERE telegram_id=$1",from["id"].get<long long>());
         t.commit();
