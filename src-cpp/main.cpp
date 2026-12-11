@@ -98,10 +98,16 @@ static std::string db_url() {
 static void db_migrate() {
     pqxx::connection conn(db_url());
     pqxx::work tx(conn);
-    std::ifstream file("migrations/001_initial.sql");
-    if (!file) throw std::runtime_error("Cannot open migrations/001_initial.sql");
-    std::stringstream sql; sql << file.rdbuf();
-    tx.exec(sql.str()); tx.commit();
+    tx.exec("CREATE TABLE IF NOT EXISTS flame_schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+    auto applied=tx.exec("SELECT 1 FROM flame_schema_migrations WHERE version=1");
+    if (applied.empty()) {
+        std::ifstream file("migrations/001_initial.sql");
+        if (!file) throw std::runtime_error("Cannot open migrations/001_initial.sql");
+        std::stringstream sql; sql << file.rdbuf();
+        tx.exec(sql.str());
+        tx.exec("INSERT INTO flame_schema_migrations(version) VALUES(1) ON CONFLICT DO NOTHING");
+    }
+    tx.commit();
 }
 static std::size_t curl_write(void* contents, std::size_t size, std::size_t nmemb, void* userp) {
     auto* out=static_cast<std::string*>(userp); out->append(static_cast<char*>(contents),size*nmemb); return size*nmemb;
