@@ -29,13 +29,13 @@ def make_init_data(user_id: int, auth_date: int | None = None) -> str:
     return urllib.parse.urlencode(fields)
 
 
-def request(path: str, user_id: int | None = USER_ID, init_data: str | None = None):
+def request(path: str, user_id: int | None = USER_ID, init_data: str | None = None, method: str = "GET"):
     headers = {}
     if init_data is not None:
         headers["Authorization"] = "Bearer " + init_data
     elif user_id is not None:
         headers["Authorization"] = "Bearer " + make_init_data(user_id)
-    req = urllib.request.Request(BASE_URL + path, headers=headers)
+    req = urllib.request.Request(BASE_URL + path, data=b"" if method == "POST" else None, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=10) as response:
             return response.status, json.loads(response.read().decode())
@@ -96,3 +96,13 @@ status, overflowing_group = request("/api/groups/9999999999999999999999999999999
 assert status == 400 and overflowing_group["error"] == "invalid_group_id", (status, overflowing_group)
 
 print("Flame API integration checks passed")
+
+# A paid restoration is atomic, authenticated, and cannot be replayed for free.
+status, wallet_before = request("/api/wallet")
+assert status == 200 and wallet_before["balance"] == 100, (status, wallet_before)
+status, restored = request("/api/groups/-900000000101/restore", method="POST")
+assert status == 200 and restored["restoredDays"] == 5 and restored["coinsSpent"] == 10 and restored["balance"] == 90, (status, restored)
+status, wallet_after = request("/api/wallet")
+assert status == 200 and wallet_after["balance"] == 90, (status, wallet_after)
+status, duplicate_restore = request("/api/groups/-900000000101/restore", method="POST")
+assert status == 409 and duplicate_restore["error"] == "streak_not_restorable", (status, duplicate_restore)
