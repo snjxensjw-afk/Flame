@@ -43,6 +43,8 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -f migrations/001_initial.sql
           psql -v ON_ERROR_STOP=1 -f migrations/001_initial.sql
+          psql -v ON_ERROR_STOP=1 -f migrations/002_member_daily_eligibility.sql
+          psql -v ON_ERROR_STOP=1 -f migrations/002_member_daily_eligibility.sql
       - name: Verify PostgreSQL constraints and wallet idempotency
         run: psql -v ON_ERROR_STOP=1 -f tests/schema_integration.sql
       - name: Verify C++ startup, readiness, and versioned migration
