@@ -53,7 +53,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/schema_integration.sql
       - name: Verify C++ startup, readiness, and versioned migration
         run: |
-          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
+          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
           APP_PID=$!
           trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
@@ -63,6 +63,10 @@ jobs:
             sleep 1
           done
           curl --fail --silent http://127.0.0.1:3099/ready
+          curl --silent -D /tmp/allowed-headers -o /dev/null -H "Origin: https://mini.example" http://127.0.0.1:3099/health
+          grep -qi "access-control-allow-origin: https://mini.example" /tmp/allowed-headers
+          curl --silent -D /tmp/blocked-headers -o /dev/null -H "Origin: https://attacker.example" http://127.0.0.1:3099/health
+          if grep -qi "access-control-allow-origin" /tmp/blocked-headers; then echo "Untrusted origin received CORS access"; exit 1; fi
           psql -v ON_ERROR_STOP=1 -c "SELECT version FROM flame_schema_migrations WHERE version=4" | grep -q 1
       - name: Build production Docker image
         run: docker build -t flame-api:ci .
