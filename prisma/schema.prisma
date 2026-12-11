@@ -43,9 +43,13 @@ model User {
   telegramId  String          @unique
   username    String?
   firstName   String?
+  lastName    String?
+  photoFileId String?
+  awaitingSupport Boolean @default(false)
   coins       Int             @default(0)
   memberships ChatMember[]
   wallet      WalletEntry[]
+  supportTickets SupportTicket[]
   activities  DailyActivity[]
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
@@ -111,4 +115,15 @@ model WalletEntry {
 model TelegramUpdate {
   updateId   BigInt   @id
   receivedAt DateTime @default(now())
+}
+
+model SupportTicket {
+  id          String   @id @default(cuid())
+  userId      String
+  telegramId  String
+  message     String
+  status      String   @default("OPEN")
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([status, createdAt])
 }
