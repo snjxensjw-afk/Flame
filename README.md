@@ -28,7 +28,7 @@ The older TypeScript/Prisma scaffold remains in the repository as legacy materia
 - Support tickets are rate-limited per user to one per minute.
 - Support messages are stored as tickets and forwarded to the numeric Telegram IDs in `SUPPORT_ADMIN_IDS`.
 - The expiry worker runs inside the C++ service and records the broken streak length/timestamp for restoration.
-- Paid group streak restoration is exposed as POST /api/groups/{telegram_id}/restore; it is available only to an active member and only while the configured restoration window is open.
+- Paid group streak restoration first exposes GET /api/groups/{telegram_id}/restore/quote, which calculates the broken streak length and price on the server without charging. POST /api/groups/{telegram_id}/restore requires explicit confirmation with the quoted days and cost; the backend recalculates both under lock and rejects stale quotes before charging.
 - Wallet changes use a transaction-scoped idempotency key and an append-only ledger. Reusing a key with different parameters is rejected.
 - Restoration costs FLAME_RESTORE_COINS_PER_DAY per day in the interrupted streak (default 10); a 30-day streak therefore costs 300 coins. FLAME_RESTORE_WINDOW_HOURS defaults to 24 and is limited to 1–168 hours.
 - Optional FLAME_DAILY_REWARD_COINS credits each eligible member when the group completes its daily streak; the same ledger/idempotency guarantees apply. It is disabled until configured.
