@@ -158,8 +158,8 @@ assert status == 200 and groups_after_reward["groups"][0]["currentDays"] == 6, (
 
 # A failed debit must leave both the wallet and the broken streak untouched.
 status, poor_quote = request("/api/groups/-900000000102/restore/quote", user_id=UNRELATED_USER_ID)
-assert status == 200 and poor_quote["coinsRequired"] == 50 and poor_quote["canAfford"] is False, (status, poor_quote)
-status, poor_restore = request("/api/groups/-900000000102/restore", user_id=UNRELATED_USER_ID, method="POST", body={"confirm": True, "expectedDays": 5, "expectedCost": 50})
+assert status == 200 and poor_quote["coinsRequired"] == 30 and poor_quote["canAfford"] is False, (status, poor_quote)
+status, poor_restore = request("/api/groups/-900000000102/restore", user_id=UNRELATED_USER_ID, method="POST", body={"confirm": True, "expectedDays": 3, "expectedCost": 30})
 assert status == 402 and poor_restore["error"] == "insufficient_coins", (status, poor_restore)
 status, poor_wallet = request("/api/wallet", user_id=UNRELATED_USER_ID)
 assert status == 200 and poor_wallet["balance"] == 0, (status, poor_wallet)
@@ -172,7 +172,7 @@ def post_callback(update):
     with urllib.request.urlopen(req, timeout=10) as response:
         return response.status, json.loads(response.read().decode())
 
-# The CI fixture does not configure support admins; ticket persistence is still guaranteed.
+# The CI fixture configures one admin; outbound Telegram delivery is disabled during tests.
 support_user = 900000000101
 status, callback = post_callback({"update_id": 700000000121, "callback_query": {
     "id": "ci-support-callback", "from": {"id": support_user, "first_name": "CI User"},
