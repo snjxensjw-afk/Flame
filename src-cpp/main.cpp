@@ -390,6 +390,57 @@ static http::response<http::string_body> route(const http::request<http::string_
         }
     }
 
+    if(path=="/api/groups" && req.method()==http::verb::get) {
+        auto auth_view=req[http::field::authorization];
+        std::string auth(auth_view.data(),auth_view.size());
+        const std::string prefix="Bearer ";
+        json tg;
+        if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg))
+            return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        try {
+            pqxx::connection c(db_url());
+            pqxx::read_transaction tx(c);
+            const auto rows=tx.exec_params(
+                "SELECT ch.telegram_id::text AS telegram_id,COALESCE(ch.title,'') AS title,ch.kind,ch.timezone,"
+                "COALESCE(st.current_days,0) AS current_days,COALESCE(st.best_days,0) AS best_days,"
+                "COALESCE(st.status,'ACTIVE') AS streak_status,"
+                "(SELECT COUNT(*) FROM flame_members pm WHERE pm.chat_id=ch.id AND pm.eligible=TRUE) AS participant_count,"
+                "(SELECT COUNT(*) FROM flame_members em WHERE em.chat_id=ch.id AND em.eligible=TRUE "
+                "AND em.eligible_from_day<=(NOW() AT TIME ZONE ch.timezone)::date) AS required_today_count,"
+                "(SELECT COUNT(*) FROM flame_daily_activity a JOIN flame_members em "
+                "ON em.chat_id=a.chat_id AND em.user_id=a.user_id AND em.eligible=TRUE "
+                "AND em.eligible_from_day<=a.day_key "
+                "WHERE a.chat_id=ch.id AND a.day_key=(NOW() AT TIME ZONE ch.timezone)::date) AS active_today_count "
+                "FROM flame_members mine JOIN flame_chats ch ON ch.id=mine.chat_id "
+                "LEFT JOIN flame_streaks st ON st.chat_id=ch.id "
+                "WHERE mine.user_id=(SELECT id FROM flame_users WHERE telegram_id=$1) AND mine.eligible=TRUE "
+                "ORDER BY ch.created_at DESC",
+                tg["id"].get<long long>());
+            json groups=json::array();
+            for(const auto& row:rows) {
+                const auto required=row["required_today_count"].as<long long>();
+                const auto active=row["active_today_count"].as<long long>();
+                groups.push_back({
+                    {"telegramId",row["telegram_id"].as<std::string>()},
+                    {"title",row["title"].as<std::string>()},
+                    {"type",row["kind"].as<std::string>()},
+                    {"timezone",row["timezone"].as<std::string>()},
+                    {"currentDays",row["current_days"].as<int>()},
+                    {"bestDays",row["best_days"].as<int>()},
+                    {"streakStatus",row["streak_status"].as<std::string>()},
+                    {"participantCount",row["participant_count"].as<long long>()},
+                    {"requiredTodayCount",required},
+                    {"activeTodayCount",active},
+                    {"todayComplete",required>=2 && active>=required}
+                });
+            }
+            return response(http::status::ok,json{{"groups",groups}}.dump());
+        } catch(const std::exception& e) {
+            std::cerr<<"Groups API error: "<<e.what()<<std::endl;
+            return response(http::status::internal_server_error,R"({"error":"groups_error"})");
+        }
+    }
+
     if(path=="/api/wallet" && req.method()==http::verb::get) {
         auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size());
         const std::string prefix="Bearer "; json tg;
