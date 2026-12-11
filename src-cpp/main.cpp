@@ -296,7 +296,7 @@ static void handle_group_message(const json& message) {
     if(!streak["last_day_key"].is_null() && streak["last_day_key"].as<std::string>()==day) { tx.commit(); return; }
     auto prev=tx.exec_params1("SELECT ($1::date - INTERVAL '1 day')::date::text AS d",day)["d"].as<std::string>();
     if(!streak["last_day_key"].is_null() && streak["last_day_key"].as<std::string>()<prev) {
-        if(streak["status"].as<std::string>()=="ACTIVE") {
+        if(streak["status"].as<std::string>()=="ACTIVE" && optional_positive_env("FLAME_RESTORE_COST")>0) {
             tx.exec_params("UPDATE flame_streaks SET status='BROKEN',broken_days=GREATEST(current_days,broken_days),broken_at=COALESCE(broken_at,NOW()),current_days=0 WHERE chat_id=$1",cid);
             tx.commit();
             send_message(chat_id,"🔥 Огонёк прервался. Его можно восстановить в течение установленного времени.");
