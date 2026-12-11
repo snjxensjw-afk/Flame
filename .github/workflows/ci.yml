@@ -1,4 +1,4 @@
-name: Backend checks
+name: C++ backend checks
 
 on:
   push:
@@ -7,14 +7,15 @@ on:
     branches: [main]
 
 jobs:
-  backend:
+  cpp-backend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm install
-      - run: npm run db:generate
-      - run: npx prisma validate
-      - run: npm run build
+      - name: Install C++ dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libboost-system-dev libssl-dev libcurl4-openssl-dev libpqxx-dev libpq-dev nlohmann-json3-dev pkg-config
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --parallel 2
