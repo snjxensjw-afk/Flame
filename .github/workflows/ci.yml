@@ -60,8 +60,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO flame_users (telegram_id,username,first_name,coins) VALUES
             (900000000101,'ci_900000000101','CI User',100),
-            (900000000102,'ci_900000000102','Shared User'),
-            (900000000103,'ci_900000000103','Unrelated User')
+            (900000000102,'ci_900000000102','Shared User',0),
+            (900000000103,'ci_900000000103','Unrelated User',0)
           ON CONFLICT (telegram_id) DO NOTHING;
           INSERT INTO flame_chats (telegram_id,kind,title,timezone)
           VALUES (-900000000101,'supergroup','CI API Group','UTC')
@@ -93,12 +93,15 @@ jobs:
             fi
             sleep 1
           done
-          curl --fail --silent http://127.0.0.1:3099/ready
+          curl --fail --silent http://127.0.0.1:3099/ready || { cat /tmp/flame-ci.log; exit 1; }
           curl --silent -D /tmp/allowed-headers -o /dev/null -H "Origin: https://mini.example" http://127.0.0.1:3099/health
           grep -qi "access-control-allow-origin: https://mini.example" /tmp/allowed-headers
           curl --silent -D /tmp/blocked-headers -o /dev/null -H "Origin: https://attacker.example" http://127.0.0.1:3099/health
           if grep -qi "access-control-allow-origin" /tmp/blocked-headers; then echo "Untrusted origin received CORS access"; exit 1; fi
           psql -v ON_ERROR_STOP=1 -c "SELECT version FROM flame_schema_migrations WHERE version=6" | grep -q 6
           BOT_TOKEN="ci-test-token" python3 tests/api_integration.py
+          kill -TERM "$APP_PID"
+          wait "$APP_PID"
+          ! kill -0 "$APP_PID" 2>/dev/null
       - name: Build production Docker image
         run: docker build -t flame-api:ci .
