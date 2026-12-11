@@ -31,6 +31,7 @@ The older TypeScript/Prisma scaffold remains in the repository as legacy materia
 - Paid group streak restoration is exposed as POST /api/groups/{telegram_id}/restore; it is available only to an active member and only while the configured restoration window is open.
 - Wallet changes use a transaction-scoped idempotency key and an append-only ledger. Reusing a key with different parameters is rejected.
 - The restoration price is configured with FLAME_RESTORE_COST (positive integer); FLAME_RESTORE_WINDOW_HOURS defaults to 24 and is limited to 1–168 hours. Restoration stays disabled until a price is explicitly configured.
+- Optional FLAME_DAILY_REWARD_COINS credits each eligible member when the group completes its daily streak; the same ledger/idempotency guarantees apply. It is disabled until configured.
 - Draft pages are served at `/legal/terms` and `/legal/privacy`.
 
 ## Telegram limitations
@@ -52,6 +53,7 @@ Copy `.env.example` to `.env` for local work and configure:
 - `SUPPORT_ADMIN_IDS` — comma-separated numeric Telegram IDs of support admins
 - `FLAME_RESTORE_COST` — positive Flame Coin price; required to enable restoration
 - `FLAME_RESTORE_WINDOW_HOURS` — restoration period after expiry (defaults to 24)
+- `FLAME_DAILY_REWARD_COINS` — optional reward per eligible participant after daily group completion
 - `PORT` — HTTP port (defaults to 3000)
 
 The C++ service applies the initial SQL schema on startup and configures the Telegram webhook automatically when `BOT_TOKEN`, `PUBLIC_API_URL` and `TELEGRAM_WEBHOOK_SECRET` are set.
