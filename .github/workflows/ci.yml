@@ -84,7 +84,7 @@ jobs:
           SQL
       - name: Verify C++ startup, readiness, and versioned migration
         run: |
-          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" BOT_TOKEN="ci-test-token" FLAME_RESTORE_COST=10 FLAME_RESTORE_WINDOW_HOURS=24 WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
+          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" BOT_TOKEN="ci-test-token" FLAME_RESTORE_COST=10 FLAME_RESTORE_WINDOW_HOURS=24 FLAME_DAILY_REWARD_COINS=5 TELEGRAM_WEBHOOK_SECRET=ci-webhook-secret WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
           APP_PID=$!
           trap 'kill -TERM "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
