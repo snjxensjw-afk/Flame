@@ -23,6 +23,8 @@ services:
         sync: false
       - key: TELEGRAM_WEBHOOK_SECRET
         generateValue: true
+      - key: WEBAPP_URL
+        sync: false
       - key: DEFAULT_TIMEZONE
         value: Europe/Berlin
 
