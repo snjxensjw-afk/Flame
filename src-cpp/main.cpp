@@ -108,6 +108,13 @@ static long long optional_positive_env(const char* key) {
     if(used!=value.size() || parsed<=0) throw std::runtime_error(std::string(key)+" must be a positive integer when configured");
     return parsed;
 }
+static long long restore_window_hours() {
+    const auto value=env("FLAME_RESTORE_WINDOW_HOURS","24");
+    std::size_t used=0;
+    const auto parsed=std::stoll(value,&used);
+    if(used!=value.size() || parsed<1 || parsed>168) throw std::runtime_error("FLAME_RESTORE_WINDOW_HOURS must be between 1 and 168");
+    return parsed;
+}
 static std::string db_url() {
     auto url=env("DATABASE_URL");
     // libpq accepts PostgreSQL URI values directly.
@@ -285,13 +292,24 @@ static void handle_group_message(const json& message) {
     auto active=tx.exec_params1("SELECT COUNT(*) AS n FROM flame_daily_activity a JOIN flame_members m ON m.chat_id=a.chat_id AND m.user_id=a.user_id AND m.eligible=TRUE AND m.eligible_from_day<=$2::date WHERE a.chat_id=$1 AND a.day_key=$2::date",cid,day)["n"].as<int>();
     if(eligible<2||active<eligible) { tx.commit(); return; }
     tx.exec_params("INSERT INTO flame_streaks(chat_id) VALUES($1) ON CONFLICT DO NOTHING",cid);
-    auto streak=tx.exec_params1("SELECT current_days,best_days,last_day_key::text AS last_day_key FROM flame_streaks WHERE chat_id=$1 FOR UPDATE",cid);
+    auto streak=tx.exec_params1("SELECT current_days,best_days,status,broken_at,last_day_key::text AS last_day_key FROM flame_streaks WHERE chat_id=$1 FOR UPDATE",cid);
     if(!streak["last_day_key"].is_null() && streak["last_day_key"].as<std::string>()==day) { tx.commit(); return; }
-    auto next=1;
-    if(!streak["last_day_key"].is_null()) {
-        auto prev=tx.exec_params1("SELECT ($1::date - INTERVAL '1 day')::date::text AS d",day)["d"].as<std::string>();
-        if(streak["last_day_key"].as<std::string>()==prev) next=streak["current_days"].as<int>()+1;
+    auto prev=tx.exec_params1("SELECT ($1::date - INTERVAL '1 day')::date::text AS d",day)["d"].as<std::string>();
+    if(!streak["last_day_key"].is_null() && streak["last_day_key"].as<std::string>()<prev) {
+        if(streak["status"].as<std::string>()=="ACTIVE") {
+            tx.exec_params("UPDATE flame_streaks SET status='BROKEN',broken_days=GREATEST(current_days,broken_days),broken_at=COALESCE(broken_at,NOW()),current_days=0 WHERE chat_id=$1",cid);
+            tx.commit();
+            send_message(chat_id,"🔥 Огонёк прервался. Его можно восстановить в течение установленного времени.");
+            return;
+        }
+        if(streak["status"].as<std::string>()=="BROKEN") {
+            const auto open=tx.exec_params1("SELECT broken_at IS NOT NULL AND NOW() <= broken_at + ($1::double precision * INTERVAL '1 hour') AS is_open FROM flame_streaks WHERE chat_id=$2",restore_window_hours(),cid)["is_open"].as<bool>();
+            if(open) { tx.commit(); return; }
+        }
     }
+    auto next=1;
+    if(!streak["last_day_key"].is_null() && streak["last_day_key"].as<std::string>()==prev && streak["status"].as<std::string>()=="ACTIVE")
+        next=streak["current_days"].as<int>()+1;
     const auto best=std::max(next,streak["best_days"].as<int>());
     tx.exec_params("UPDATE flame_streaks SET current_days=$1,best_days=$2,last_day_key=$3::date,status='ACTIVE',broken_days=0,broken_at=NULL WHERE chat_id=$4",next,best,day,cid);
     const auto daily_reward=optional_positive_env("FLAME_DAILY_REWARD_COINS");
@@ -562,13 +580,11 @@ static http::response<http::string_body> route(const http::request<http::string_
         long long cost=0, window_hours=24;
         try {
             const auto cost_text=env("FLAME_RESTORE_COST");
-            const auto window_text=env("FLAME_RESTORE_WINDOW_HOURS","24");
+            const auto cost_text=env("FLAME_RESTORE_COST");
             if(cost_text.empty()) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
             std::size_t used=0; cost=std::stoll(cost_text,&used);
             if(used!=cost_text.size() || cost<=0) return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
-            used=0; window_hours=std::stoll(window_text,&used);
-            if(used!=window_text.size() || window_hours<1 || window_hours>168)
-                return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})");
+            window_hours=restore_window_hours();
         } catch(...) { return response(http::status::service_unavailable,R"({"error":"restore_not_configured"})"); }
         const auto suffix=std::string("/restore");
         const auto id=path.substr(std::string("/api/groups/").size(),path.size()-std::string("/api/groups/").size()-suffix.size());
@@ -702,6 +718,8 @@ int main() {
         std::signal(SIGTERM,request_shutdown);
         curl_global_init(CURL_GLOBAL_DEFAULT);
         optional_positive_env("FLAME_DAILY_REWARD_COINS");
+        optional_positive_env("FLAME_RESTORE_COST");
+        restore_window_hours();
         db_migrate();
         if(!env("BOT_TOKEN").empty() && !env("PUBLIC_API_URL").empty() && !env("TELEGRAM_WEBHOOK_SECRET").empty()) {
             auto hook=telegram_call("setWebhook",{{"url",env("PUBLIC_API_URL")+"/telegram/webhook"},{"secret_token",env("TELEGRAM_WEBHOOK_SECRET")},{"allowed_updates",json::array({"message","callback_query"})}});
