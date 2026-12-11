@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <csignal>
+#include <condition_variable>
 #include <charconv>
 #include <cctype>
 #include <cstdlib>
@@ -21,12 +23,20 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <memory>
+#include <sys/socket.h>
+#include <sys/time.h>
 
 namespace asio = boost::asio;
 namespace beast = boost::beast;
 namespace http = beast::http;
 using tcp = asio::ip::tcp;
 using json = nlohmann::json;
+
+static std::atomic<bool> stop_requested{false};
+static std::mutex shutdown_mutex;
+static std::condition_variable shutdown_cv;
+static void request_shutdown(int) { stop_requested.store(true); }
 
 static std::string env(const char* key, const std::string& fallback = "") {
     const char* value = std::getenv(key);
@@ -356,8 +366,19 @@ static void process_update(const json& update) {
 
 static void expire_streaks() {
     try {
+        std::vector<long long> candidates;
+        {
+            pqxx::connection c(db_url()); pqxx::read_transaction tx(c);
+            const auto rows=tx.exec("SELECT s.chat_id FROM flame_streaks s JOIN flame_chats ch ON ch.id=s.chat_id WHERE s.status='ACTIVE' AND s.last_day_key < ((NOW() AT TIME ZONE ch.timezone)::date - 1)");
+            for(const auto& row:rows) candidates.push_back(row["chat_id"].as<long long>());
+        }
+        for(const auto chat_id:candidates) {
+            pqxx::connection c(db_url()); pqxx::work tx(c);
+            tx.exec_params("SELECT pg_advisory_xact_lock($1)",chat_id);
+            tx.exec_params("UPDATE flame_streaks s SET status='BROKEN',broken_days=GREATEST(s.current_days,s.broken_days),broken_at=COALESCE(s.broken_at,NOW()),current_days=0 FROM flame_chats ch WHERE ch.id=s.chat_id AND s.chat_id=$1 AND s.last_day_key < ((NOW() AT TIME ZONE ch.timezone)::date - 1) AND s.status='ACTIVE'",chat_id);
+            tx.commit();
+        }
         pqxx::connection c(db_url()); pqxx::work tx(c);
-        tx.exec("UPDATE flame_streaks s SET status='BROKEN',broken_days=GREATEST(s.current_days,s.broken_days),broken_at=COALESCE(s.broken_at,NOW()),current_days=0 FROM flame_chats ch WHERE ch.id=s.chat_id AND s.last_day_key < ((NOW() AT TIME ZONE ch.timezone)::date - 1) AND s.status='ACTIVE'");
         tx.exec("DELETE FROM flame_telegram_updates WHERE received_at < NOW() - INTERVAL '7 days'");
         tx.commit();
     } catch(const std::exception& e) { std::cerr << "Expiry worker error: " << e.what() << std::endl; }
@@ -633,6 +654,9 @@ static http::response<http::string_body> route(const http::request<http::string_
 }
 static void serve(tcp::socket socket) {
     try {
+        timeval timeout{15,0};
+        setsockopt(socket.native_handle(),SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout));
+        setsockopt(socket.native_handle(),SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout));
         beast::flat_buffer buffer;
         http::request_parser<http::string_body> parser;
         parser.body_limit(1024 * 1024);
@@ -652,19 +676,70 @@ static void serve(tcp::socket socket) {
     } catch(const std::exception& e) { std::cerr<<"HTTP error: "<<e.what()<<std::endl; }
 }
 int main() {
+    std::thread expiry;
+    std::vector<std::pair<std::thread,std::shared_ptr<std::atomic<bool>>>> workers;
     try {
         if(db_url().empty()) throw std::runtime_error("DATABASE_URL is required");
+        std::signal(SIGINT,request_shutdown);
+        std::signal(SIGTERM,request_shutdown);
         curl_global_init(CURL_GLOBAL_DEFAULT);
         db_migrate();
         if(!env("BOT_TOKEN").empty() && !env("PUBLIC_API_URL").empty() && !env("TELEGRAM_WEBHOOK_SECRET").empty()) {
             auto hook=telegram_call("setWebhook",{{"url",env("PUBLIC_API_URL")+"/telegram/webhook"},{"secret_token",env("TELEGRAM_WEBHOOK_SECRET")},{"allowed_updates",json::array({"message","callback_query"})}});
             std::cout<<"Telegram webhook setup: "<<hook.dump()<<std::endl;
         }
-        std::thread expiry([] { while(true) { expire_streaks(); std::this_thread::sleep_for(std::chrono::hours(1)); } });
-        expiry.detach();
-        const auto port=static_cast<unsigned short>(std::stoi(env("PORT","3000")));
+        expire_streaks();
+        expiry=std::thread([] {
+            while(!stop_requested.load()) {
+                std::unique_lock<std::mutex> lock(shutdown_mutex);
+                shutdown_cv.wait_for(lock,std::chrono::minutes(1),[] { return stop_requested.load(); });
+                lock.unlock();
+                if(!stop_requested.load()) expire_streaks();
+            }
+        });
+        const auto raw_port=std::stoi(env("PORT","3000"));
+        if(raw_port<1 || raw_port>65535) throw std::runtime_error("PORT must be between 1 and 65535");
+        const auto port=static_cast<unsigned short>(raw_port);
         asio::io_context ioc{1}; tcp::acceptor acceptor{ioc,{tcp::v4(),port}};
+        acceptor.non_blocking(true);
         std::cout<<"Flame C++ backend listening on "<<port<<std::endl;
-        while(true) { tcp::socket socket{ioc}; acceptor.accept(socket); std::thread(serve,std::move(socket)).detach(); }
-    } catch(const std::exception& e) { std::cerr<<"Fatal: "<<e.what()<<std::endl; return 1; }
+        while(!stop_requested.load()) {
+            for(auto it=workers.begin();it!=workers.end();) {
+                if(it->second->load()) { if(it->first.joinable()) it->first.join(); it=workers.erase(it); }
+                else ++it;
+            }
+            tcp::socket socket{ioc}; beast::error_code ec;
+            acceptor.accept(socket,ec);
+            if(ec==asio::error::would_block || ec==asio::error::try_again) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                continue;
+            }
+            if(ec) {
+                if(stop_requested.load() || ec==asio::error::operation_aborted) break;
+                throw beast::system_error(ec);
+            }
+            if(workers.size()>=64) {
+                auto busy=response(http::status::service_unavailable,R"({"error":"server_busy"})");
+                http::write(socket,busy,ec);
+                socket.shutdown(tcp::socket::shutdown_both,ec);
+                socket.close(ec);
+                continue;
+            }
+            auto done=std::make_shared<std::atomic<bool>>(false);
+            workers.emplace_back(std::thread([sock=std::move(socket),done]() mutable { serve(std::move(sock)); done->store(true); }),done);
+        }
+        beast::error_code ignored; acceptor.close(ignored);
+        stop_requested.store(true); shutdown_cv.notify_all();
+        if(expiry.joinable()) expiry.join();
+        for(auto& worker:workers) if(worker.first.joinable()) worker.first.join();
+        curl_global_cleanup();
+        std::cout<<"Flame backend stopped gracefully"<<std::endl;
+        return 0;
+    } catch(const std::exception& e) {
+        stop_requested.store(true); shutdown_cv.notify_all();
+        if(expiry.joinable()) expiry.join();
+        for(auto& worker:workers) if(worker.first.joinable()) worker.first.join();
+        curl_global_cleanup();
+        std::cerr<<"Fatal: "<<e.what()<<std::endl; return 1;
+    }
 }
