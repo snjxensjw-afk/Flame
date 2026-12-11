@@ -45,5 +45,18 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f migrations/001_initial.sql
       - name: Verify PostgreSQL constraints and wallet idempotency
         run: psql -v ON_ERROR_STOP=1 -f tests/schema_integration.sql
+      - name: Verify C++ startup, readiness, and versioned migration
+        run: |
+          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3099/ready; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:3099/ready
+          psql -v ON_ERROR_STOP=1 -c "SELECT version FROM flame_schema_migrations WHERE version=1" | grep -q 1
       - name: Build production Docker image
         run: docker build -t flame-api:ci .
