@@ -924,11 +924,18 @@ int main() {
         expire_streaks();
         deliver_support_outbox();
         expiry=std::thread([] {
+            auto next_expiry=std::chrono::steady_clock::now()+std::chrono::minutes(1);
             while(!stop_requested.load()) {
                 std::unique_lock<std::mutex> lock(shutdown_mutex);
                 shutdown_cv.wait_for(lock,std::chrono::seconds(support_outbox_poll_seconds()),[] { return stop_requested.load(); });
                 lock.unlock();
-                if(!stop_requested.load()) deliver_support_outbox();
+                if(stop_requested.load()) break;
+                deliver_support_outbox();
+                const auto now=std::chrono::steady_clock::now();
+                if(now>=next_expiry) {
+                    expire_streaks();
+                    next_expiry=now+std::chrono::minutes(1);
+                }
             }
         });
         const auto raw_port=std::stoi(env("PORT","3000"));
