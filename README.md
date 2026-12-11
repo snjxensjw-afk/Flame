@@ -26,7 +26,7 @@ The older TypeScript/Prisma scaffold remains in the repository as legacy materia
 - Daily activity is counted only for opted-in members. The day boundary uses each chat's configured timezone.
 - Telegram webhook updates are deduplicated only after successful processing, so failed processing can be retried; old deduplication records are pruned after seven days.
 - Support tickets are rate-limited per user to one per minute.
-- Support messages are stored as tickets; per-admin notifications enter a PostgreSQL transactional outbox with leases, retry backoff and delivery tracking. Admins can reply with `/reply TICKET_ID message` and close with `/close TICKET_ID` in a private chat.
+- Support messages are stored as tickets; per-admin notifications enter a PostgreSQL transactional outbox with leases, retry backoff and delivery tracking. The summary and original-message copy have separate delivery state so a failed copy does not resend a successfully delivered summary. Admin replies and ticket-closure notices are also committed to a durable user-notification outbox and retried after Telegram/API failures or service restarts. Admins can reply with `/reply TICKET_ID message` and close with `/close TICKET_ID` in a private chat.
 - The expiry worker runs inside the C++ service and records the broken streak length/timestamp for restoration.
 - Paid group streak restoration first exposes GET /api/groups/{telegram_id}/restore/quote, which calculates the broken streak length and price on the server without charging. POST /api/groups/{telegram_id}/restore requires explicit confirmation with the quoted days and cost; the backend recalculates both under lock and rejects stale quotes before charging.
 - Wallet changes use a transaction-scoped idempotency key and an append-only ledger. Reusing a key with different parameters is rejected.
@@ -54,10 +54,12 @@ Copy `.env.example` to `.env` for local work and configure:
 - `FLAME_RESTORE_COINS_PER_DAY` — restoration price per interrupted streak day (default 10 Flame Coins)
 - `FLAME_RESTORE_WINDOW_HOURS` — restoration period after expiry (defaults to 24)
 - `FLAME_DAILY_REWARD_COINS` — optional reward per eligible participant after daily group completion
+- `FLAME_SUPPORT_OUTBOX_POLL_SECONDS` — support outbox polling interval in seconds (defaults to 15; range 1–300)
+- `FLAME_SUPPORT_OUTBOX_RETRY_SECONDS` — first retry delay in seconds; subsequent failures use exponential backoff (defaults to 15; range 1–3600)
 - `DEFAULT_TIMEZONE` — IANA timezone for newly registered groups (defaults to `Europe/Berlin`)
 - `PORT` — HTTP port (defaults to 3000)
 
-The C++ service applies the initial SQL schema on startup and configures the Telegram webhook automatically when `BOT_TOKEN`, `PUBLIC_API_URL` and `TELEGRAM_WEBHOOK_SECRET` are set.
+The C++ service applies pending versioned SQL migrations on startup and configures the Telegram webhook automatically when `BOT_TOKEN`, `PUBLIC_API_URL` and `TELEGRAM_WEBHOOK_SECRET` are set. `/health` checks process availability; `/ready` also checks PostgreSQL connectivity.
 
 ## Local build
 
