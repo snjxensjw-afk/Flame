@@ -119,7 +119,7 @@ assert status == 200 and restored["restoredDays"] == 5 and restored["coinsSpent"
 status, wallet_after = request("/api/wallet")
 assert status == 200 and wallet_after["balance"] == 50, (status, wallet_after)
 assert any(row["delta"] == -50 and row["reason"] == "streak_restore" and row["balanceAfter"] == 50 for row in wallet_after["transactions"]), wallet_after
-status, duplicate_restore = request("/api/groups/-900000000101/restore", method="POST")
+status, duplicate_restore = request("/api/groups/-900000000101/restore", method="POST", body={"confirm": True, "expectedDays": 5, "expectedCost": 50})
 assert status == 409 and duplicate_restore["error"] == "streak_not_restorable", (status, duplicate_restore)
 
 # Completing a group's daily streak grants each eligible participant one
