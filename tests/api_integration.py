@@ -69,4 +69,10 @@ assert status == 403, (status, denied_members)
 status, denied = request("/api/groups", user_id=None)
 assert status == 401, (status, denied)
 
+status, malformed_group = request("/api/groups/--900000000101/members")
+assert status == 400 and malformed_group["error"] == "invalid_group_id", (status, malformed_group)
+
+status, overflowing_group = request("/api/groups/999999999999999999999999999999999999/members")
+assert status == 400 and overflowing_group["error"] == "invalid_group_id", (status, overflowing_group)
+
 print("Flame API integration checks passed")
