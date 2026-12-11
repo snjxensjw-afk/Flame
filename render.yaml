@@ -22,9 +22,7 @@ services:
       - key: TELEGRAM_WEBHOOK_SECRET
         generateValue: true
       - key: WEBAPP_URL
-        sync: false
-      - key: PUBLIC_API_URL
-        sync: false
+        value: ""
       - key: SUPPORT_ADMIN_IDS
         sync: false
       - key: FLAME_RESTORE_COINS_PER_DAY
@@ -32,6 +30,10 @@ services:
       - key: FLAME_RESTORE_WINDOW_HOURS
         value: "24"
       - key: FLAME_DAILY_REWARD_COINS
-        sync: false
+        value: "0"
+      - key: FLAME_SUPPORT_OUTBOX_POLL_SECONDS
+        value: "15"
+      - key: FLAME_SUPPORT_OUTBOX_RETRY_SECONDS
+        value: "15"
       - key: DEFAULT_TIMEZONE
         value: Europe/Berlin
