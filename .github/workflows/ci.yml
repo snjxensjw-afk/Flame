@@ -51,9 +51,34 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f migrations/004_telegram_update_retention_index.sql
       - name: Verify PostgreSQL constraints and wallet idempotency
         run: psql -v ON_ERROR_STOP=1 -f tests/schema_integration.sql
+      - name: Seed authenticated API integration fixtures
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO flame_users (telegram_id,username,first_name) VALUES
+            (900000000101,'ci_900000000101','CI User'),
+            (900000000102,'ci_900000000102','Shared User'),
+            (900000000103,'ci_900000000103','Unrelated User')
+          ON CONFLICT (telegram_id) DO NOTHING;
+          INSERT INTO flame_chats (telegram_id,kind,title,timezone)
+          VALUES (-900000000101,'supergroup','CI API Group','UTC')
+          ON CONFLICT (telegram_id) DO NOTHING;
+          INSERT INTO flame_members (chat_id,user_id,eligible,eligible_from_day)
+          SELECT ch.id,u.id,TRUE,CURRENT_DATE
+          FROM flame_chats ch CROSS JOIN flame_users u
+          WHERE ch.telegram_id=-900000000101 AND u.telegram_id IN (900000000101,900000000102)
+          ON CONFLICT (chat_id,user_id) DO UPDATE SET eligible=TRUE,eligible_from_day=CURRENT_DATE;
+          INSERT INTO flame_daily_activity (chat_id,user_id,day_key)
+          SELECT ch.id,u.id,CURRENT_DATE
+          FROM flame_chats ch CROSS JOIN flame_users u
+          WHERE ch.telegram_id=-900000000101 AND u.telegram_id IN (900000000101,900000000102)
+          ON CONFLICT DO NOTHING;
+          INSERT INTO flame_streaks (chat_id,current_days,best_days,last_day_key,status)
+          SELECT id,4,6,CURRENT_DATE,'ACTIVE' FROM flame_chats WHERE telegram_id=-900000000101
+          ON CONFLICT (chat_id) DO UPDATE SET current_days=4,best_days=6,last_day_key=CURRENT_DATE,status='ACTIVE';
+          SQL
       - name: Verify C++ startup, readiness, and versioned migration
         run: |
-          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
+          DATABASE_URL="postgresql://flame:flame_ci_password@localhost:5432/flame_test" BOT_TOKEN="ci-test-token" WEBAPP_URL="https://mini.example" PORT=3099 ./build/flame-api > /tmp/flame-ci.log 2>&1 &
           APP_PID=$!
           trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
@@ -68,5 +93,6 @@ jobs:
           curl --silent -D /tmp/blocked-headers -o /dev/null -H "Origin: https://attacker.example" http://127.0.0.1:3099/health
           if grep -qi "access-control-allow-origin" /tmp/blocked-headers; then echo "Untrusted origin received CORS access"; exit 1; fi
           psql -v ON_ERROR_STOP=1 -c "SELECT version FROM flame_schema_migrations WHERE version=4" | grep -q 1
+          BOT_TOKEN="ci-test-token" python3 tests/api_integration.py
       - name: Build production Docker image
         run: docker build -t flame-api:ci .
