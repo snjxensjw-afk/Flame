@@ -1,0 +1,334 @@
+#include <boost/asio.hpp>
+#include <boost/beast.hpp>
+#include <curl/curl.h>
+#include <openssl/crypto.h>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <nlohmann/json.hpp>
+#include <pqxx/pqxx>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace asio = boost::asio;
+namespace beast = boost::beast;
+namespace http = beast::http;
+using tcp = asio::ip::tcp;
+using json = nlohmann::json;
+
+static std::string env(const char* key, const std::string& fallback = "") {
+    const char* value = std::getenv(key);
+    return value ? value : fallback;
+}
+static std::string url_decode(const std::string& value) {
+    std::string out;
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (value[i] == '%' && i + 2 < value.size()) {
+            try { out.push_back(static_cast<char>(std::stoi(value.substr(i + 1, 2), nullptr, 16))); i += 2; }
+            catch (...) { out.push_back(value[i]); }
+        } else if (value[i] == '+') out.push_back(' ');
+        else out.push_back(value[i]);
+    }
+    return out;
+}
+static std::map<std::string,std::string> parse_query(const std::string& query) {
+    std::map<std::string,std::string> result;
+    std::stringstream stream(query); std::string part;
+    while (std::getline(stream, part, '&')) {
+        auto pos = part.find('=');
+        result[url_decode(part.substr(0,pos))] = pos == std::string::npos ? "" : url_decode(part.substr(pos+1));
+    }
+    return result;
+}
+static std::string html_page(const std::string& title, const std::string& body) {
+    return "<!doctype html><html lang=\"ru\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>" + title + "</title><body><main>" + body + "</main></body></html>";
+}
+static std::string hex(const unsigned char* data, unsigned int length) {
+    static const char* digits = "0123456789abcdef";
+    std::string out(length * 2, '0');
+    for (unsigned int i=0;i<length;++i) { out[i*2]=digits[data[i]>>4]; out[i*2+1]=digits[data[i]&15]; }
+    return out;
+}
+static std::vector<unsigned char> hmac_sha256(const unsigned char* key, int key_len, const std::string& data) {
+    unsigned char digest[EVP_MAX_MD_SIZE]; unsigned int len=0;
+    HMAC(EVP_sha256(), key, key_len, reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest, &len);
+    return {digest, digest+len};
+}
+static bool verify_init_data(const std::string& init_data, const std::string& bot_token, json& user) {
+    if (init_data.empty() || init_data.size() > 8192 || bot_token.empty()) return false;
+    auto values = parse_query(init_data);
+    auto hash_it = values.find("hash"), auth_it = values.find("auth_date"), user_it = values.find("user");
+    if (hash_it == values.end() || auth_it == values.end() || user_it == values.end()) return false;
+    long long auth_date=0;
+    try { auth_date=std::stoll(auth_it->second); } catch (...) { return false; }
+    const auto now=std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    if (std::llabs(static_cast<long long>(now)-auth_date) > 86400) return false;
+    std::string check;
+    for (const auto& [key,value] : values) {
+        if (key == "hash") continue;
+        if (!check.empty()) check += "\n";
+        check += key + "=" + value;
+    }
+    const std::string webapp_key="WebAppData";
+    auto secret=hmac_sha256(reinterpret_cast<const unsigned char*>(webapp_key.data()), webapp_key.size(), bot_token);
+    auto expected=hmac_sha256(secret.data(), static_cast<int>(secret.size()), check);
+    const auto supplied=hash_it->second;
+    if (supplied.size()!=64 || hex(expected.data(),static_cast<unsigned int>(expected.size()))!=supplied) return false;
+    try { user=json::parse(user_it->second); return user.contains("id") && user["id"].is_number_integer(); }
+    catch (...) { return false; }
+}
+static std::string db_url() {
+    auto url=env("DATABASE_URL");
+    // libpq accepts PostgreSQL URI values directly.
+    return url;
+}
+static void db_migrate() {
+    pqxx::connection conn(db_url());
+    pqxx::work tx(conn);
+    std::ifstream file("migrations/001_initial.sql");
+    if (!file) throw std::runtime_error("Cannot open migrations/001_initial.sql");
+    std::stringstream sql; sql << file.rdbuf();
+    tx.exec(sql.str()); tx.commit();
+}
+static std::size_t curl_write(void* contents, std::size_t size, std::size_t nmemb, void* userp) {
+    auto* out=static_cast<std::string*>(userp); out->append(static_cast<char*>(contents),size*nmemb); return size*nmemb;
+}
+static json telegram_call(const std::string& method, const json& payload) {
+    const auto token=env("BOT_TOKEN");
+    if (token.empty()) return json{{"ok",false},{"description","BOT_TOKEN is not configured"}};
+    CURL* curl=curl_easy_init();
+    if (!curl) return json{{"ok",false},{"description","curl init failed"}};
+    const std::string url="https://api.telegram.org/bot"+token+"/"+method;
+    const std::string body=payload.dump(); std::string response;
+    struct curl_slist* headers=nullptr; headers=curl_slist_append(headers,"Content-Type: application/json");
+    curl_easy_setopt(curl,CURLOPT_URL,url.c_str());
+    curl_easy_setopt(curl,CURLOPT_HTTPHEADER,headers);
+    curl_easy_setopt(curl,CURLOPT_POSTFIELDS,body.c_str());
+    curl_easy_setopt(curl,CURLOPT_WRITEFUNCTION,curl_write);
+    curl_easy_setopt(curl,CURLOPT_WRITEDATA,&response);
+    curl_easy_setopt(curl,CURLOPT_TIMEOUT,15L);
+    const auto code=curl_easy_perform(curl);
+    curl_slist_free_all(headers); curl_easy_cleanup(curl);
+    if (code!=CURLE_OK) return json{{"ok",false},{"description",curl_easy_strerror(code)}};
+    try { return json::parse(response); } catch (...) { return json{{"ok",false},{"description","Invalid Telegram response"}}; }
+}
+static void send_message(long long chat_id, const std::string& text, const json& markup=json::object()) {
+    json payload={{"chat_id",chat_id},{"text",text}};
+    if (!markup.empty()) payload["reply_markup"]=markup;
+    auto result=telegram_call("sendMessage",payload);
+    if (!result.value("ok",false)) std::cerr << "Telegram sendMessage failed: " << result.dump() << std::endl;
+}
+static json main_keyboard() {
+    json rows=json::array();
+    const auto webapp=env("WEBAPP_URL");
+    const auto api=env("PUBLIC_API_URL");
+    if (!webapp.empty()) rows.push_back(json::array({json{{"text","🚀 Зайти во Flame"},{"web_app",{{"url",webapp}}}}}));
+    rows.push_back(json::array({json{{"text","💬 Поддержка"},{"callback_data","support:start"}}}));
+    if (!api.empty()) {
+        rows.push_back(json::array({json{{"text","📜 Правила"},{"url",api+"/legal/terms"}}}));
+        rows.push_back(json::array({json{{"text","🔒 Конфиденциальность"},{"url",api+"/legal/privacy"}}}));
+    }
+    return json{{"inline_keyboard",rows}};
+}
+static void upsert_user(pqxx::work& tx, const json& from) {
+    const auto id=std::to_string(from.at("id").get<long long>());
+    const auto username=from.value("username",std::string{});
+    const auto first=from.value("first_name",std::string{});
+    const auto last=from.value("last_name",std::string{});
+    tx.exec_params("INSERT INTO flame_users(telegram_id,username,first_name,last_name) VALUES($1,$2,$3,$4) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username,first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,updated_at=NOW()",id,username.empty()?pqxx::zview{}:pqxx::zview(username),first,last.empty()?pqxx::zview{}:pqxx::zview(last));
+}
+static std::string text_or_empty(const json& obj,const char* key) { return obj.contains(key)&&obj[key].is_string()?obj[key].get<std::string>():""; }
+static void handle_support_message(const json& message) {
+    const auto from=message.value("from",json::object());
+    const auto chat=message.value("chat",json::object());
+    if (!from.contains("id") || !chat.contains("id")) return;
+    const auto user_id=from["id"].get<long long>();
+    const auto message_text=message.contains("text")?message["text"].get<std::string>():"[Пользователь отправил не текстовое сообщение]";
+    pqxx::connection conn(db_url()); pqxx::work tx(conn);
+    auto user=tx.exec_params1("SELECT id,awaiting_support FROM flame_users WHERE telegram_id=$1",user_id);
+    if (!user["awaiting_support"].as<bool>()) { tx.commit(); return; }
+    auto ticket=tx.exec_params1("INSERT INTO flame_support_tickets(user_id,message) VALUES($1,$2) RETURNING id",user["id"].as<long long>(),message_text);
+    tx.exec_params("UPDATE flame_users SET awaiting_support=FALSE WHERE id=$1",user["id"].as<long long>());
+    tx.commit();
+    const auto ticket_id=ticket["id"].as<long long>();
+    const auto admins=parse_query("ids="+env("SUPPORT_ADMIN_IDS"))["ids"];
+    std::stringstream ids(admins); std::string admin;
+    while(std::getline(ids,admin,',')) {
+        try {
+            auto aid=std::stoll(admin);
+            std::string summary="📩 Обращение #"+std::to_string(ticket_id)+"\nОт: "+text_or_empty(from,"first_name")+" "+text_or_empty(from,"last_name")+"\nTelegram ID: "+std::to_string(user_id)+"\nUsername: "+(text_or_empty(from,"username").empty()?"не указан":"@"+text_or_empty(from,"username"))+"\n\n"+message_text;
+            send_message(aid,summary);
+        } catch (...) {}
+    }
+    send_message(user_id,admins.empty()?"✅ Обращение сохранено. Команда поддержки ещё не подключена.":"✅ Обращение передано поддержке.");
+}
+static void handle_group_message(const json& message) {
+    const auto from=message.value("from",json::object()); const auto chat=message.value("chat",json::object());
+    if (!from.contains("id") || !chat.contains("id") || from.value("is_bot",false)) return;
+    const auto kind=chat.value("type",std::string{});
+    if (kind!="group" && kind!="supergroup") return;
+    const auto txt=text_or_empty(message,"text"); if (!txt.empty() && txt[0]=='/') return;
+    const auto chat_id=chat["id"].get<long long>(), user_id=from["id"].get<long long>();
+    pqxx::connection conn(db_url()); pqxx::work tx(conn);
+    auto c=tx.exec_params("SELECT id,timezone FROM flame_chats WHERE telegram_id=$1",chat_id);
+    auto u=tx.exec_params("SELECT id FROM flame_users WHERE telegram_id=$1",user_id);
+    if(c.empty()||u.empty()) { tx.commit(); return; }
+    const auto cid=c[0]["id"].as<long long>(), uid=u[0]["id"].as<long long>();
+    auto m=tx.exec_params("SELECT eligible FROM flame_members WHERE chat_id=$1 AND user_id=$2",cid,uid);
+    if(m.empty()||!m[0]["eligible"].as<bool>()) { tx.commit(); return; }
+    auto day=tx.exec_params1("SELECT (NOW() AT TIME ZONE $1)::date::text AS day",c[0]["timezone"].as<std::string>())["day"].as<std::string>();
+    tx.exec_params("INSERT INTO flame_daily_activity(chat_id,user_id,day_key) VALUES($1,$2,$3::date) ON CONFLICT DO NOTHING",cid,uid,day);
+    auto eligible=tx.exec_params1("SELECT COUNT(*) AS n FROM flame_members WHERE chat_id=$1 AND eligible=TRUE",cid)["n"].as<int>();
+    auto active=tx.exec_params1("SELECT COUNT(*) AS n FROM flame_daily_activity a JOIN flame_members m ON m.chat_id=a.chat_id AND m.user_id=a.user_id AND m.eligible=TRUE WHERE a.chat_id=$1 AND a.day_key=$2::date",cid,day)["n"].as<int>();
+    if(eligible<2||active<eligible) { tx.commit(); return; }
+    tx.exec_params("INSERT INTO flame_streaks(chat_id) VALUES($1) ON CONFLICT DO NOTHING",cid);
+    auto streak=tx.exec_params1("SELECT current_days,best_days,last_day_key::text AS last_day_key FROM flame_streaks WHERE chat_id=$1 FOR UPDATE",cid);
+    if(!streak["last_day_key"].is_null() && streak["last_day_key"].as<std::string>()==day) { tx.commit(); return; }
+    auto next=1;
+    if(!streak["last_day_key"].is_null()) {
+        auto prev=tx.exec_params1("SELECT ($1::date - INTERVAL '1 day')::date::text AS d",day)["d"].as<std::string>();
+        if(streak["last_day_key"].as<std::string>()==prev) next=streak["current_days"].as<int>()+1;
+    }
+    const auto best=std::max(next,streak["best_days"].as<int>());
+    tx.exec_params("UPDATE flame_streaks SET current_days=$1,best_days=$2,last_day_key=$3::date,status='ACTIVE' WHERE chat_id=$4",next,best,day,cid);
+    tx.commit();
+    send_message(chat_id,"🔥 Огонёк группы: "+std::to_string(next)+" дн. Все участники отметились сегодня!");
+}
+static void process_update(const json& update) {
+    const auto update_id=update.value("update_id",0LL);
+    pqxx::connection conn(db_url()); pqxx::work tx(conn);
+    try { tx.exec_params("INSERT INTO flame_telegram_updates(update_id) VALUES($1)",update_id); }
+    catch(const pqxx::unique_violation&) { tx.abort(); return; }
+    tx.commit();
+    if(update.contains("callback_query")) {
+        const auto cb=update["callback_query"]; const auto data=cb.value("data",std::string{});
+        const auto from=cb.value("from",json::object()); const auto user_id=from.value("id",0LL);
+        if(data=="support:start" && user_id) {
+            pqxx::connection c(db_url()); pqxx::work t(c); upsert_user(t,from);
+            t.exec_params("UPDATE flame_users SET awaiting_support=TRUE WHERE telegram_id=$1",user_id); t.commit();
+            telegram_call("answerCallbackQuery",{{"callback_query_id",cb.value("id",std::string{})}});
+            send_message(user_id,"Напиши следующим сообщением, чем мы можем помочь. Оно будет отправлено команде поддержки.");
+        }
+        return;
+    }
+    if(!update.contains("message")) return;
+    const auto message=update["message"]; const auto from=message.value("from",json::object());
+    if(!from.contains("id") || from.value("is_bot",false)) return;
+    const auto chat=message.value("chat",json::object()); const auto chat_id=chat.value("id",0LL);
+    const auto type=chat.value("type",std::string{});
+    const auto txt=text_or_empty(message,"text");
+    if(type=="private") {
+        pqxx::connection c(db_url()); pqxx::work t(c); upsert_user(t,from);
+        auto u=t.exec_params1("SELECT awaiting_support FROM flame_users WHERE telegram_id=$1",from["id"].get<long long>());
+        t.commit();
+        if(txt=="/start") {
+            send_message(chat_id,"🔥 Привет, "+text_or_empty(from,"first_name")+"! Это Flame — бот, который помогает поддерживать огоньки активности с друзьями. Общайтесь каждый день, сохраняйте серию и открывайте достижения. Приглашай друзей и следи, чтобы ваш огонёк не погас!",main_keyboard());
+        } else if(txt=="/help") {
+            send_message(chat_id,"Flame помогает поддерживать серии активности с друзьями. Нажми кнопку «Поддержка», если нужна помощь.",main_keyboard());
+        } else if(u["awaiting_support"].as<bool>()) handle_support_message(message);
+        else if(!txt.empty() && txt[0]!='/') send_message(chat_id,"Привет! Нажми /start, чтобы открыть меню Flame.");
+        return;
+    }
+    if(type=="group" || type=="supergroup") {
+        if(txt=="/join" || txt.rfind("/join@",0)==0) {
+            pqxx::connection c(db_url()); pqxx::work t(c); upsert_user(t,from);
+            t.exec_params("INSERT INTO flame_chats(telegram_id,kind,title) VALUES($1,$2,$3) ON CONFLICT(telegram_id) DO UPDATE SET title=EXCLUDED.title",chat_id,type,text_or_empty(chat,"title"));
+            auto cid=t.exec_params1("SELECT id FROM flame_chats WHERE telegram_id=$1",chat_id)["id"].as<long long>();
+            auto uid=t.exec_params1("SELECT id FROM flame_users WHERE telegram_id=$1",from["id"].get<long long>())["id"].as<long long>();
+            t.exec_params("INSERT INTO flame_members(chat_id,user_id,eligible) VALUES($1,$2,TRUE) ON CONFLICT(chat_id,user_id) DO UPDATE SET eligible=TRUE",cid,uid); t.commit();
+            send_message(chat_id,"🔥 Ты присоединился к огоньку! Теперь твои сообщения будут учитываться."); return;
+        }
+        if(txt=="/leave" || txt.rfind("/leave@",0)==0) {
+            pqxx::connection c(db_url()); pqxx::work t(c); auto rows=t.exec_params("UPDATE flame_members m SET eligible=FALSE FROM flame_chats ch,flame_users u WHERE m.chat_id=ch.id AND m.user_id=u.id AND ch.telegram_id=$1 AND u.telegram_id=$2",chat_id,from["id"].get<long long>()); t.commit();
+            send_message(chat_id,"Ты вышел из огонька. Твои сообщения больше не учитываются."); return;
+        }
+        if(txt=="/status" || txt.rfind("/status@",0)==0) {
+            pqxx::connection c(db_url()); pqxx::read_transaction t(c);
+            auto rows=t.exec_params("SELECT COALESCE(s.current_days,0) AS days,(SELECT COUNT(*) FROM flame_members m WHERE m.chat_id=ch.id AND m.eligible=TRUE) AS members FROM flame_chats ch LEFT JOIN flame_streaks s ON s.chat_id=ch.id WHERE ch.telegram_id=$1",chat_id);
+            send_message(chat_id,rows.empty()?"В этой группе огонёк ещё не создан. Напиши /join, чтобы начать.":"🔥 Огонёк: "+rows[0]["days"].as<std::string>()+" дн.\nУчастников: "+rows[0]["members"].as<std::string>()); return;
+        }
+        handle_group_message(message);
+    }
+}
+static void expire_streaks() {
+    try {
+        pqxx::connection c(db_url()); pqxx::work tx(c);
+        tx.exec("UPDATE flame_streaks s SET status='BROKEN',current_days=0 FROM flame_chats ch WHERE ch.id=s.chat_id AND s.last_day_key < ((NOW() AT TIME ZONE ch.timezone)::date - 1) AND s.status='ACTIVE'");
+        tx.commit();
+    } catch(const std::exception& e) { std::cerr << "Expiry worker error: " << e.what() << std::endl; }
+}
+static http::response<http::string_body> response(http::status status,const std::string& body,const std::string& type="application/json") {
+    http::response<http::string_body> res{status,11}; res.set(http::field::content_type,type); res.set(http::field::access_control_allow_origin,"*"); res.set(http::field::access_control_allow_headers,"authorization,content-type"); res.set(http::field::access_control_allow_methods,"GET,POST,OPTIONS"); res.body()=body; res.prepare_payload(); return res;
+}
+static http::response<http::string_body> route(const http::request<http::string_body>& req) {
+    const std::string target(req.target()); const auto q=target.find('?'); const auto path=target.substr(0,q);
+    if(req.method()==http::verb::options) return response(http::status::no_content,"");
+    if(path=="/health") return response(http::status::ok,R"({"ok":true,"service":"flame-cpp"})");
+    if(path=="/ready") { try { pqxx::connection c(db_url()); c.exec("SELECT 1"); return response(http::status::ok,R"({"ok":true,"database":"connected"})"); } catch(...) { return response(http::status::service_unavailable,R"({"ok":false})"); } }
+    if(path=="/legal/terms") return response(http::status::ok,html_page("Правила Flame","<h1>Правила проекта Flame</h1><p>Flame помогает создавать серии активности между участниками Telegram-чатов.</p><h2>Использование</h2><p>Не отправляйте спам и не пытайтесь нарушать работу сервиса. Уважайте других участников.</p><h2>Профиль</h2><p>Профиль Flame связан с вашим Telegram ID.</p><p><strong>Черновик:</strong> владелец проекта должен добавить контакты, возрастные условия и применимые юридические сведения до запуска.</p>"),"text/html; charset=utf-8");
+    if(path=="/legal/privacy") return response(http::status::ok,html_page("Конфиденциальность Flame","<h1>Политика конфиденциальности Flame</h1><p>Обрабатываются Telegram ID, имя, фамилия и username (если доступны), сведения об участии в огоньках, ежедневная активность и обращения в поддержку.</p><p>Данные нужны для входа через Telegram, отображения профиля, подсчёта серий и обработки поддержки.</p><p>Данные хранятся в базе проекта и передаются Telegram при отправке сообщений ботом.</p><p><strong>Черновик:</strong> до запуска нужно указать оператора данных, сроки хранения, порядок удаления, хостинг и обработчиков.</p>"),"text/html; charset=utf-8");
+    if(path=="/telegram/webhook" && req.method()==http::verb::post) {
+        if(env("TELEGRAM_WEBHOOK_SECRET").empty() || req[http::field::content_type].empty()) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        try { auto update=json::parse(req.body()); process_update(update); return response(http::status::ok,R"({"ok":true})"); }
+        catch(const std::exception& e) { std::cerr<<"Update error: "<<e.what()<<std::endl; return response(http::status::internal_server_error,R"({"error":"update_failed"})"); }
+    }
+    if(path=="/api/me" && req.method()==http::verb::get) {
+        auto auth=req[http::field::authorization].to_string(); const std::string prefix="Bearer ";
+        if(auth.rfind(prefix,0)!=0) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        json tg; if(!verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg)) return response(http::status::unauthorized,R"({"error":"invalid_init_data"})");
+        try {
+            pqxx::connection c(db_url()); pqxx::work tx(c);
+            json from=tg; upsert_user(tx,from);
+            auto r=tx.exec_params1("SELECT telegram_id::text,username,first_name,last_name,coins FROM flame_users WHERE telegram_id=$1",tg["id"].get<long long>()); tx.commit();
+            json out={{"telegramId",r["telegram_id"].as<std::string>()},{"firstName",r["first_name"].as<std::string>()},{"coins",r["coins"].as<long long>()}};
+            if(!r["username"].is_null()) out["username"]=r["username"].as<std::string>();
+            if(!r["last_name"].is_null()) out["lastName"]=r["last_name"].as<std::string>();
+            return response(http::status::ok,out.dump());
+        } catch(...) { return response(http::status::internal_server_error,R"({"error":"database_error"})"); }
+    }
+    if(path.rfind("/api/profile/",0)==0 && req.method()==http::verb::get) {
+        auto auth=req[http::field::authorization].to_string(); const std::string prefix="Bearer "; json tg;
+        if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg)) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        try {
+            auto id=path.substr(std::string("/api/profile/").size()); if(id.empty()||!std::all_of(id.begin(),id.end(),::isdigit)) return response(http::status::bad_request,R"({"error":"invalid_id"})");
+            pqxx::connection c(db_url()); pqxx::read_transaction tx(c);
+            auto r=tx.exec_params("SELECT telegram_id::text,username,first_name,last_name FROM flame_users WHERE telegram_id=$1",std::stoll(id));
+            if(r.empty()) return response(http::status::not_found,R"({"error":"not_found"})");
+            json out={{"telegramId",r[0]["telegram_id"].as<std::string>()},{"firstName",r[0]["first_name"].as<std::string>()},{"telegramUrl",r[0]["username"].is_null()?"tg://user?id="+id:"https://t.me/"+r[0]["username"].as<std::string>()}};
+            if(!r[0]["username"].is_null()) out["username"]=r[0]["username"].as<std::string>();
+            if(!r[0]["last_name"].is_null()) out["lastName"]=r[0]["last_name"].as<std::string>();
+            return response(http::status::ok,out.dump());
+        } catch(...) { return response(http::status::internal_server_error,R"({"error":"database_error"})"); }
+    }
+    return response(http::status::not_found,R"({"error":"not_found"})");
+}
+static void serve(tcp::socket socket) {
+    try {
+        beast::flat_buffer buffer; http::request<http::string_body> req;
+        http::read(socket,buffer,req); auto res=route(req); http::write(socket,res);
+        beast::error_code ec; socket.shutdown(tcp::socket::shutdown_send,ec);
+    } catch(const std::exception& e) { std::cerr<<"HTTP error: "<<e.what()<<std::endl; }
+}
+int main() {
+    try {
+        if(db_url().empty()) throw std::runtime_error("DATABASE_URL is required");
+        curl_global_init(CURL_GLOBAL_DEFAULT);
+        db_migrate();
+        std::thread expiry([] { while(true) { expire_streaks(); std::this_thread::sleep_for(std::chrono::hours(1)); } });
+        expiry.detach();
+        const auto port=static_cast<unsigned short>(std::stoi(env("PORT","3000")));
+        asio::io_context ioc{1}; tcp::acceptor acceptor{ioc,{tcp::v4(),port}};
+        std::cout<<"Flame C++ backend listening on "<<port<<std::endl;
+        while(true) { tcp::socket socket{ioc}; acceptor.accept(socket); std::thread(serve,std::move(socket)).detach(); }
+    } catch(const std::exception& e) { std::cerr<<"Fatal: "<<e.what()<<std::endl; return 1; }
+}
