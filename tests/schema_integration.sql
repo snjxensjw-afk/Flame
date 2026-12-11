@@ -81,7 +81,7 @@ BEGIN
   END;
 END $$;
 
-DO $
+DO $$
 BEGIN
   IF to_regclass('flame_support_user_recent_idx') IS NULL THEN
     RAISE EXCEPTION 'Support rate-limit index is missing';
@@ -89,6 +89,6 @@ BEGIN
   IF to_regclass('flame_telegram_updates_received_idx') IS NULL THEN
     RAISE EXCEPTION 'Webhook update retention index is missing';
   END IF;
-END $;
+END $$;
 
 ROLLBACK;
