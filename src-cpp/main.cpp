@@ -947,7 +947,12 @@ int main() {
         const auto raw_port=std::stoi(env("PORT","3000"));
         if(raw_port<1 || raw_port>65535) throw std::runtime_error("PORT must be between 1 and 65535");
         const auto port=static_cast<unsigned short>(raw_port);
-        asio::io_context ioc{1}; tcp::acceptor acceptor{ioc,{tcp::v4(),port}};
+        asio::io_context ioc{1};
+        tcp::acceptor acceptor{ioc};
+        acceptor.open(tcp::v4());
+        acceptor.set_option(asio::socket_base::reuse_address(true));
+        acceptor.bind({tcp::v4(),port});
+        acceptor.listen(asio::socket_base::max_listen_connections);
         acceptor.non_blocking(true);
         std::cout<<"Flame C++ backend listening on "<<port<<std::endl;
         while(!stop_requested.load()) {
