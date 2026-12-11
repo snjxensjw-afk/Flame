@@ -284,7 +284,18 @@ static http::response<http::string_body> route(const http::request<http::string_
         const auto expected_secret=env("TELEGRAM_WEBHOOK_SECRET");
         if(expected_secret.empty() || supplied_secret.size()!=expected_secret.size() || CRYPTO_memcmp(supplied_secret.data(),expected_secret.data(),expected_secret.size())!=0) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
         try { auto update=json::parse(req.body()); process_update(update); return response(http::status::ok,R"({"ok":true})"); }
-        catch(const std::exception& e) { std::cerr<<"Update error: "<<e.what()<<std::endl; return response(http::status::internal_server_error,R"({"error":"update_failed"})"); }
+        catch(const std::exception& e) {
+            std::cerr<<"Update error: "<<e.what()<<std::endl;
+            try {
+                auto failed=json::parse(req.body());
+                if(failed.contains("update_id")) {
+                    pqxx::connection db(db_url()); pqxx::work cleanup(db);
+                    cleanup.exec_params("DELETE FROM flame_telegram_updates WHERE update_id=$1",failed["update_id"].get<long long>());
+                    cleanup.commit();
+                }
+            } catch(...) {}
+            return response(http::status::internal_server_error,R"({"error":"update_failed"})");
+        }
     }
     if(path=="/api/me" && req.method()==http::verb::get) {
         auto auth=req[http::field::authorization].to_string(); const std::string prefix="Bearer ";
