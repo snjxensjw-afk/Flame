@@ -150,6 +150,30 @@ static void upsert_user(pqxx::work& tx, const json& from) {
     const auto last=from.value("last_name",std::string{});
     tx.exec_params("INSERT INTO flame_users(telegram_id,username,first_name,last_name) VALUES($1,$2,$3,$4) ON CONFLICT(telegram_id) DO UPDATE SET username=NULLIF(EXCLUDED.username,''),first_name=EXCLUDED.first_name,last_name=NULLIF(EXCLUDED.last_name,''),updated_at=NOW()",id,username,first,last);
 }
+
+static long long wallet_adjust(pqxx::work& tx, long long user_id, long long delta,
+                               const std::string& reason, const std::string& idempotency_key) {
+    if (delta == 0 || reason.empty() || idempotency_key.empty() || idempotency_key.size() > 160)
+        throw std::invalid_argument("Invalid wallet transaction");
+    tx.exec_params("SELECT pg_advisory_xact_lock(hashtext($1))", idempotency_key);
+    auto previous = tx.exec_params("SELECT user_id,delta,balance_after FROM flame_wallet_transactions WHERE idempotency_key=$1", idempotency_key);
+    if (!previous.empty()) {
+        if (previous[0]["user_id"].as<long long>() != user_id ||
+            previous[0]["delta"].as<long long>() != delta)
+            throw std::runtime_error("Idempotency key reused with different wallet operation");
+        return previous[0]["balance_after"].as<long long>();
+    }
+    auto changed = tx.exec_params(
+        "UPDATE flame_users SET coins=coins+$2,updated_at=NOW() WHERE id=$1 AND coins+$2>=0 RETURNING coins",
+        user_id, delta);
+    if (changed.empty()) throw std::runtime_error("Insufficient Flame Coins or unknown user");
+    const auto balance = changed[0]["coins"].as<long long>();
+    tx.exec_params(
+        "INSERT INTO flame_wallet_transactions(user_id,delta,reason,idempotency_key,balance_after) VALUES($1,$2,$3,$4,$5)",
+        user_id, delta, reason, idempotency_key, balance);
+    return balance;
+}
+
 static std::string text_or_empty(const json& obj,const char* key) { return obj.contains(key)&&obj[key].is_string()?obj[key].get<std::string>():""; }
 static void handle_support_message(const json& message) {
     const auto from=message.value("from",json::object());
@@ -298,6 +322,35 @@ static http::response<http::string_body> route(const http::request<http::string_
             return response(http::status::internal_server_error,R"({"error":"update_failed"})");
         }
     }
+
+    if(path=="/api/wallet" && req.method()==http::verb::get) {
+        auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size());
+        const std::string prefix="Bearer "; json tg;
+        if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg))
+            return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        try {
+            pqxx::connection c(db_url()); pqxx::work tx(c);
+            json from=tg; upsert_user(tx,from);
+            auto user=tx.exec_params1("SELECT id,coins FROM flame_users WHERE telegram_id=$1",tg["id"].get<long long>());
+            auto rows=tx.exec_params(
+                "SELECT delta,reason,balance_after,created_at FROM flame_wallet_transactions WHERE user_id=$1 ORDER BY id DESC LIMIT 30",
+                user["id"].as<long long>());
+            json history=json::array();
+            for(const auto& row:rows) history.push_back({
+                {"delta",row["delta"].as<long long>()},
+                {"reason",row["reason"].as<std::string>()},
+                {"balanceAfter",row["balance_after"].as<long long>()},
+                {"createdAt",row["created_at"].as<std::string>()}
+            });
+            json out={{"balance",user["coins"].as<long long>()},{"transactions",history}};
+            tx.commit();
+            return response(http::status::ok,out.dump());
+        } catch(const std::exception& e) {
+            std::cerr<<"Wallet read error: "<<e.what()<<std::endl;
+            return response(http::status::internal_server_error,R"({"error":"wallet_error"})");
+        }
+    }
+
     if(path=="/api/me" && req.method()==http::verb::get) {
         auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size()); const std::string prefix="Bearer ";
         if(auth.rfind(prefix,0)!=0) return response(http::status::unauthorized,R"({"error":"unauthorized"})");
