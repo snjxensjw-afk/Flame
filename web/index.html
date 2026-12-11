@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#11111b" />
+  <title>Flame — огоньки</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root{color-scheme:dark;--bg:#101018;--panel:#1b1b28;--muted:#9898aa;--text:#f7f5ff;--orange:#ff8a32;--pink:#ff4d73;--line:#ffffff12}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 85% 0%,#48213a 0,transparent 38%),var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+    main{max-width:560px;margin:auto;padding:24px 18px 40px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px}.brand{font-size:22px;font-weight:850;letter-spacing:-.7px}.brand span{color:var(--orange)}.coin{border:1px solid #ffb15a44;background:#ff9b2b18;border-radius:999px;padding:8px 12px;color:#ffc17d;font-weight:750}
+    .hero{border:1px solid #ff9a4a3b;border-radius:28px;padding:24px;background:linear-gradient(145deg,#46233b,#251d31 58%,#1d1b2b);box-shadow:0 18px 55px #0005}.eyebrow{color:#ffc18a;font-size:12px;font-weight:750;letter-spacing:1.5px;text-transform:uppercase}.flame{font-size:68px;line-height:1.2;margin:14px 0 2px;filter:drop-shadow(0 6px 18px #ff7b3970)}.days{font-size:48px;font-weight:900;letter-spacing:-2px}.sub{color:#d2bfd0}.progress{height:7px;background:#ffffff20;border-radius:9px;margin:20px 0 10px;overflow:hidden}.progress i{display:block;width:72%;height:100%;background:linear-gradient(90deg,#ffb13b,#ff5577);border-radius:9px}.hint{font-size:12px;color:#d0bacb}
+    .section{margin-top:27px}.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.section h2{font-size:17px;margin:0}.muted{color:var(--muted);font-size:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:19px;padding:15px}.friend{display:flex;align-items:center;gap:12px}.avatar{width:42px;height:42px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(135deg,#ff9b43,#f04d78);font-size:20px}.friend-info{flex:1}.friend-name{font-weight:750}.friend-status{font-size:12px;color:var(--muted)}.streak-mini{font-weight:800;color:#ffad5c}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:15px}.stat strong{display:block;font-size:22px;margin-top:4px}.stat small{color:var(--muted)}.nav{position:sticky;bottom:12px;margin-top:28px;background:#252331ed;border:1px solid #ffffff1b;border-radius:20px;padding:12px;display:flex;justify-content:space-around;backdrop-filter:blur(16px)}.nav a{color:#aaa7b8;text-decoration:none;font-size:12px;text-align:center}.nav a b{display:block;font-size:19px;margin-bottom:2px}.nav a.active{color:#ffad62}.notice{font-size:11px;color:#88879a;text-align:center;margin-top:15px}
+    @media(min-width:520px){main{padding-top:34px}.hero{padding:30px}}
+  </style>
+</head>
+<body>
+<main>
+  <header class="top"><div class="brand">🔥 FL<span>AME</span></div><div class="coin">🪙 <span id="coins">0</span></div></header>
+  <section class="hero">
+    <div class="eyebrow">Твой главный огонёк</div>
+    <div class="flame">🔥</div>
+    <div class="days"><span id="days">0</span> дней</div>
+    <div class="sub">Каждый день поддерживайте огонь вместе</div>
+    <div class="progress"><i></i></div>
+    <div class="hint">Демо-интерфейс · подключение реальных данных появится позже</div>
+  </section>
+  <section class="section">
+    <div class="section-head"><h2>Твои огоньки</h2><span class="muted">Все чаты</span></div>
+    <div class="card friend"><div class="avatar">👥</div><div class="friend-info"><div class="friend-name">Групповой огонёк</div><div class="friend-status">Добавь Flame в группу, чтобы начать</div></div><div class="streak-mini">🔥 —</div></div>
+  </section>
+  <section class="section">
+    <div class="section-head"><h2>Твоя статистика</h2><span class="muted">Обзор</span></div>
+    <div class="grid"><div class="stat"><small>Лучшая серия</small><strong>—</strong></div><div class="stat"><small>Дней активности</small><strong>—</strong></div></div>
+  </section>
+  <section class="section">
+    <div class="section-head"><h2>Flame Coins</h2><span class="muted">Кошелёк</span></div>
+    <div class="card"><div class="friend"><div class="avatar">🪙</div><div class="friend-info"><div class="friend-name">Монеты Flame</div><div class="friend-status">Скоро можно будет восстанавливать серии</div></div><strong style="color:#ffbd75">0</strong></div></div>
+  </section>
+  <nav class="nav"><a class="active" href="#"><b>🔥</b>Главная</a><a href="#friends"><b>👥</b>Друзья</a><a href="#achievements"><b>🏆</b>Награды</a><a href="#profile"><b>👤</b>Профиль</a></nav>
+  <div class="notice">Flame · ранняя версия интерфейса</div>
+</main>
+<script>
+  const tg = window.Telegram?.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+  const user = tg?.initDataUnsafe?.user;
+  if (user?.first_name) document.querySelector(".eyebrow").textContent = "Привет, " + user.first_name + "!";
+</script>
+</body>
+</html>
