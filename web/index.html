@@ -33,6 +33,49 @@
 .leaderboard-rest{margin-top:13px;overflow:hidden}
 .leaderboard-rest-title{padding:13px 15px 3px;font-size:13px;color:#bda9a5;font-weight:850}
 .leaderboard-self{background:#ff9b2114}
+
+/* Unified Flame visual system — aligned to the supplied reference */
+:root{--bg:#070607;--panel:#171112;--panel2:#211416;--line:#633526;--orange:#ff7415;--gold:#ffb629}
+html,body{background:#070607}
+body{background:radial-gradient(ellipse at 50% 9%,#3b110b55 0,transparent 34%),radial-gradient(ellipse at 50% 72%,#240d0926,transparent 38%),#070607}
+.app{max-width:760px;padding:22px 26px calc(112px + var(--safe))}
+.top{margin:4px 0 28px}
+.brand{font-size:30px;gap:14px}.mark{width:54px;height:54px;font-size:48px}
+.pill{padding:9px 13px;border-color:#80513c80;border-radius:28px;background:linear-gradient(120deg,#241718,#160e10);font-size:16px}
+.hero{min-height:340px;padding:18px 20px 24px;border-radius:31px;border-color:#ff8a4c88;background:radial-gradient(ellipse at 50% 55%,#ff651c78 0,#a52b0d65 28%,#45150d55 54%,transparent 73%),linear-gradient(150deg,#1b0c0b,#170b0b 55%,#3c120a);box-shadow:0 12px 45px #f34b1726,inset 0 1px #fff2}
+.hero:before{inset:auto -12% -25px;height:170px;background:radial-gradient(ellipse,#ff8a0d 0,#f34a0b9c 34%,transparent 73%);filter:blur(24px)}
+.eyebrow{font-size:10px;letter-spacing:1.2px;color:#e9b18f}
+.orb{height:154px;margin-top:8px}.fire{font-size:144px;filter:drop-shadow(0 0 17px #ff8a17) drop-shadow(0 0 42px #f04408)}
+.days{font-size:70px}.duration span{padding:7px 17px;font-size:16px}
+.hero-msg{font-size:20px;margin-top:16px}.hero-sub{font-size:14px}
+.section{margin-top:24px}.heading{font-size:19px}
+.glass{border-color:#56342d99;border-radius:27px;background:linear-gradient(145deg,#211719f5,#171113f7);box-shadow:inset 0 1px #ffffff12,0 13px 35px #0008}
+.group{padding:18px 19px;margin-bottom:13px}
+.balance{min-height:130px;padding:18px 20px}.walleticon{width:112px;height:95px;flex-basis:112px;font-size:73px}
+.amount{font-size:34px}.balance>.action{font-size:15px;padding:14px 17px}
+.grid{gap:14px}.shortcut{min-height:126px;padding:17px 15px;border-radius:27px;gap:13px;background:linear-gradient(145deg,#21191b,#171214);border-color:#573a33}
+.sicon{width:60px;height:60px;flex-basis:60px;font-size:32px;background:radial-gradient(circle,#8a3215,#351510);filter:drop-shadow(0 0 10px #f45b1b66)}
+.shortcut strong{font-size:17px}.shortcut small{font-size:14px}
+.pagetitle{font-size:28px;margin:6px 0 19px}
+.page .notice{border-color:#59382f;background:linear-gradient(145deg,#211719,#171113);border-radius:23px;padding:19px;font-size:14px}
+.page .section{margin-top:16px}
+.item{padding:16px 17px;gap:14px}.itemicon{width:42px;height:42px;border-radius:14px;font-size:18px}
+.itemcopy strong{font-size:15px}.itemcopy small{font-size:12px}
+.nav{width:min(760px,100%);padding:11px 15px calc(12px + var(--safe));background:#171113f5;border-top:1px solid #55362e}
+.nav button{font-size:12px;gap:4px}.nav button b{font-size:28px}
+.podium-wrap{border-radius:27px;padding:22px 15px 16px}.podium-title{font-size:17px;margin-bottom:20px}
+.podium{min-height:220px;gap:10px}.podium-avatar{width:56px;height:56px}.podium-place.first .podium-avatar{width:72px;height:72px}
+.podium-name{font-size:14px}.podium-score{font-size:14px}.podium-bar{height:65px}.podium-place.first .podium-bar{height:100px}.podium-place.second .podium-bar{height:78px}.podium-place.third .podium-bar{height:52px}
+.leaderboard-rest{border-radius:23px}
+#leaderboardGroup{font:inherit;background:#211416!important;border:1px solid #70402f!important;border-radius:16px!important;padding:14px!important}
+#friendsList{padding:0;overflow:hidden}
+#friendsList .group{border:0;border-bottom:1px solid #ffffff13;border-radius:0;margin:0;padding:19px;background:transparent}
+#friendsList .group:last-child{border-bottom:0}
+#friendsList .item{border-bottom:1px solid #ffffff0d}
+#friendsList .avatar{width:48px;height:48px;flex:0 0 48px}
+#achievementsList{overflow:hidden}
+#settings .notice{overflow:hidden}
+@media(max-width:480px){.app{padding-left:17px;padding-right:17px}.brand{font-size:26px}.hero{min-height:320px}.fire{font-size:132px}.days{font-size:62px}.walleticon{width:76px;flex-basis:76px;font-size:57px}.amount{font-size:26px}.balance>.action{padding:11px 12px;font-size:13px}.shortcut{min-height:112px;padding:12px 9px;gap:8px}.sicon{width:48px;height:48px;flex-basis:48px;font-size:26px}.shortcut strong{font-size:14px}.shortcut small{font-size:12px}.nav button{font-size:11px}}
 </style></head>
 <body><div class="app">
 <header class="top"><div class="brand"><div class="mark">🔥</div>Flame</div><button class="pill" data-page="wallet"><span class="coin">✦</span><span id="topCoins">—</span> FC　＋</button></header>
@@ -49,14 +92,13 @@
 <button class="shortcut" data-page="rating"><span class="sicon">📊</span><span><strong>Рейтинг</strong><small>Лидеры и серии</small></span></button>
 <button class="shortcut" data-page="settings"><span class="sicon">⚙️</span><span><strong>Настройки</strong><small>Часовой пояс<br>и уведомления</small></span></button>
 </div></section></section>
-<section class="page" id="friends"><h1 class="pagetitle">Твои друзья</h1><div id="friendsList" class="glass notice">Загружаем участников твоих огоньков…</div></section>
+<section class="page" id="friends"><h1 class="pagetitle">Друзья</h1><div class="notice">👥 Участники твоих совместных серий</div><div id="friendsList" class="glass section">Загружаем участников твоих огоньков…</div></section>
 <section class="page" id="wallet"><h1 class="pagetitle">Кошелёк</h1><div class="glass balance"><div class="walleticon">🪙</div><div class="balancecopy"><div class="label">Доступно</div><div class="amount"><span id="walletBalance">—</span> <small>Flame Coins</small></div></div></div><section class="section"><div class="head"><div class="heading">Последние операции</div></div><div id="transactions" class="glass notice">Загружаем историю…</div></section></section>
-<section class="page" id="achievements"><h1 class="pagetitle">Достижения</h1><div class="notice" id="achievementSummary">Собираем твои результаты…</div><div class="glass section" id="achievementsList"></div></section>
+<section class="page" id="achievements"><h1 class="pagetitle">Достижения</h1><div class="notice" id="achievementSummary">🏆 Собираем твои результаты…</div><div class="glass section" id="achievementsList"></div></section>
 <section class="page" id="rating"><h1 class="pagetitle">Рейтинг</h1><div class="notice">Рейтинг считается по количеству разных дней активности в выбранной группе.</div><div class="section"><select id="leaderboardGroup" aria-label="Выбери группу" style="width:100%;padding:13px;border-radius:14px;background:#21130f;color:#fff;border:1px solid #ff9b5b55"></select></div><div class="glass section" id="leaderboardList">Выбери группу, чтобы увидеть рейтинг.</div></section>
-<section class="page" id="settings"><h1 class="pagetitle">Настройки</h1><div class="glass notice" id="profile">Загружаем профиль…</div><div class="section notice">Часовой пояс каждой группы задаётся на сервере. Его изменение добавим отдельно, чтобы не менять границы текущих серий.</div></section>
-<section class="page" id="support"><h1 class="pagetitle">Поддержка</h1><div class="notice"><strong>Нужна помощь с Flame?</strong><br>Открой чат с ботом и выбери кнопку «Поддержка». Сообщение попадёт команде проекта.</div></section>
+<section class="page" id="settings"><h1 class="pagetitle">Настройки</h1><div class="glass notice" id="profile">Загружаем профиль…</div><div class="section notice">🌍 Часовой пояс каждой группы задаётся на сервере. Изменение часового пояса появится отдельно, чтобы не нарушать текущие серии.</div></section>
 </main></div>
-<nav class="nav"><button class="active" data-page="home"><b>⌂</b>Главная</button><button data-page="friends"><b>♧</b>Друзья</button><button data-page="rating"><b>▥</b>Рейтинг</button><button data-page="support"><b>◉</b>Поддержка</button></nav><div class="toast" id="toast" role="status" aria-live="polite"></div>
+<nav class="nav"><button class="active" data-page="home"><b>⌂</b>Главная</button><button data-page="friends"><b>♧</b>Друзья</button><button data-page="rating"><b>▥</b>Рейтинг</button><button data-page="wallet"><b>◉</b>Кошелёк</button></nav><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 (()=>{const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id),s={init:tg?.initData||"",me:null,groups:[],wallet:null,page:"home"};if(tg){tg.ready();tg.expand();tg.setHeaderColor?.("#0d0908");tg.setBackgroundColor?.("#0d0908")}
 const fmt=n=>new Intl.NumberFormat("ru-RU").format(Number(n||0)),esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
