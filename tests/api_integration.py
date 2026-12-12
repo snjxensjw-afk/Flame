@@ -61,6 +61,8 @@ assert group["restoreFlameCount"] == 5 and group["restoreDuration"] == "5 дне
 assert group["restoreCost"] == 50, group
 assert group["activeTodayCount"] == 2 and group["requiredTodayCount"] == 2, group
 
+status, achievements = request("/api/achievements")
+assert status == 200 and achievements["activeDays"] == 1, (status, achievements)
 status, members = request("/api/groups/-900000000101/members")
 assert status == 200 and len(members["members"]) == 2, (status, members)
 assert {member["telegramId"] for member in members["members"]} == {
