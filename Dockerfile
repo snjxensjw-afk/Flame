@@ -14,7 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/build/flame-api /usr/local/bin/flame-api
-COPY migrations ./migrations\nCOPY web ./web
+COPY migrations ./migrations
+COPY web ./web
 ENV PORT=3000
 EXPOSE 3000
 CMD ["flame-api"]
