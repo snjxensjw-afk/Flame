@@ -12,10 +12,14 @@ class Handler(BaseHTTPRequestHandler):
     successful_summaries = 0
     copy_attempts = 0
     webhook_url = None
+    menu_button = None
+    commands = []
 
     def do_GET(self):
         data = json.dumps({
             "webhookUrl": Handler.webhook_url,
+            "menuButton": Handler.menu_button,
+            "commands": Handler.commands,
             "successfulSummaries": Handler.successful_summaries,
             "copyAttempts": Handler.copy_attempts,
         }).encode()
@@ -32,6 +36,10 @@ class Handler(BaseHTTPRequestHandler):
         response = {"ok": True, "result": {"message_id": 1}}
         if method == "setWebhook":
             Handler.webhook_url = payload.get("url")
+        elif method == "setChatMenuButton":
+            Handler.menu_button = payload.get("menu_button")
+        elif method == "setMyCommands":
+            Handler.commands = payload.get("commands", [])
         elif method == "sendMessage" and int(payload.get("chat_id", 0)) == ADMIN_ID:
             if not Handler.admin_failure_sent and str(payload.get("text", "")).startswith("📩"):
                 Handler.admin_failure_sent = True
