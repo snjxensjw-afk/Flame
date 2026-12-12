@@ -1107,6 +1107,10 @@ static http::response<http::string_body> route(const http::request<http::string_
             json out={{"telegramId",r["telegram_id"].as<std::string>()},{"firstName",r["first_name"].as<std::string>()},{"coins",r["coins"].as<long long>()}};
             if(!r["username"].is_null()) out["username"]=r["username"].as<std::string>();
             if(!r["last_name"].is_null()) out["lastName"]=r["last_name"].as<std::string>();
+            if(tg.contains("photo_url") && tg["photo_url"].is_string()) {
+                const auto photo=tg["photo_url"].get<std::string>();
+                if(photo.rfind("https://",0)==0 && photo.size()<=2048) out["photoUrl"]=photo;
+            }
             return response(http::status::ok,out.dump());
         } catch(...) { return response(http::status::internal_server_error,R"({"error":"database_error"})"); }
     }
