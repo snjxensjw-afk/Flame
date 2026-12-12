@@ -85,7 +85,7 @@ def main():
         assert "frame-ancestors https://web.telegram.org" in app_headers.get("Content-Security-Policy", "")
         with urllib.request.urlopen(BASE_URL + "/app", timeout=5) as app_response:
             app_html = app_response.read().decode("utf-8")
-        assert "ЛУЧШАЯ СЕРИЯ СРЕДИ ТВОИХ ГРУПП" in app_html
+        assert "Твоя серия" in app_html and "Активность группы" in app_html
         assert 'id="groups"' in app_html and 'id="walletBalance"' in app_html
         _, allowed_headers = http_get("/health", "https://mini.example")
         assert allowed_headers.get("Access-Control-Allow-Origin") == "https://mini.example"
