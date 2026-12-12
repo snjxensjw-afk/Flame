@@ -130,7 +130,7 @@ assert status == 400 and missing_confirmation["error"] == "confirmation_required
 status, stale_confirmation = request("/api/groups/-900000000101/restore", method="POST", body={"confirm": True, "expectedDays": 5, "expectedCost": 49})
 assert status == 409 and stale_confirmation["error"] == "quote_changed", (status, stale_confirmation)
 status, restored = request("/api/groups/-900000000101/restore", method="POST", body={"confirm": True, "expectedDays": 5, "expectedCost": 50})
-assert status == 200 and restored["restoredDays"] == 5 and restored["currentDays"] == 6 and restored["todayCounted"] is True and restored["coinsSpent"] == 50 and restored["balance"] == 50, (status, restored)
+assert status == 200 and restored["restoredDays"] == 5 and restored["currentDays"] == 6 and restored["todayCounted"] is True and restored["coinsSpent"] == 50 and restored["balance"] == 55, (status, restored)
 status, wallet_after = request("/api/wallet")
 assert status == 200 and wallet_after["balance"] == 55, (status, wallet_after)
 assert any(row["delta"] == -50 and row["reason"] == "streak_restore" for row in wallet_after["transactions"]), wallet_after
