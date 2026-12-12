@@ -857,7 +857,7 @@ static http::response<http::string_body> route(const http::request<http::string_
                 daily["active_count"].as<long long>()>=daily["required_count"].as<long long>();
             const auto restored_current=restored+(today_complete?1:0);
             const auto key="streak-restore:"+std::to_string(chat_id)+":"+streak[0]["restore_stamp"].as<std::string>();
-            const auto balance=wallet_adjust(tx,user_id,-cost,"streak_restore",key);
+            wallet_adjust(tx,user_id,-cost,"streak_restore",key);
             tx.exec_params(
                 "UPDATE flame_streaks SET current_days=$2,best_days=GREATEST(best_days,$2),"
                 "broken_days=0,broken_at=NULL,status='ACTIVE',"
@@ -882,9 +882,11 @@ static http::response<http::string_body> route(const http::request<http::string_
                     }
                 }
             }
+            const auto final_balance=tx.exec_params1(
+                "SELECT coins FROM flame_users WHERE id=$1",user_id)["coins"].as<long long>();
             tx.commit();
             return response(http::status::ok,json{{"restoredDays",restored},{"currentDays",restored_current},
-                {"todayCounted",today_complete},{"coinsSpent",cost},{"balance",balance}}.dump());
+                {"todayCounted",today_complete},{"coinsSpent",cost},{"balance",final_balance}}.dump());
         } catch(const std::runtime_error& e) {
             const std::string message=e.what();
             if(message.find("Insufficient Flame Coins")!=std::string::npos)
