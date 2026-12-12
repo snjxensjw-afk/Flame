@@ -707,6 +707,7 @@ static http::response<http::string_body> route(const http::request<http::string_
             const auto rows=tx.exec_params(
                 "SELECT u.telegram_id::text,u.username,u.first_name,u.last_name,"
                 "m.eligible_from_day::text AS eligible_from_day,"
+                "(SELECT COUNT(DISTINCT a.day_key) FROM flame_daily_activity a WHERE a.chat_id=ch.id AND a.user_id=u.id) AS active_days,"
                 "EXISTS(SELECT 1 FROM flame_daily_activity a WHERE a.chat_id=ch.id AND a.user_id=u.id "
                 "AND a.day_key=(NOW() AT TIME ZONE ch.timezone)::date "
                 "AND m.eligible_from_day<=(NOW() AT TIME ZONE ch.timezone)::date) AS active_today "
@@ -730,6 +731,7 @@ static http::response<http::string_body> route(const http::request<http::string_
                     {"firstName",row["first_name"].as<std::string>()},
                     {"eligibleFromDay",row["eligible_from_day"].as<std::string>()},
                     {"activeToday",row["active_today"].as<bool>()},
+                    {"activeDays",row["active_days"].as<long long>()},
                     {"telegramUrl",row["username"].is_null()?"tg://user?id="+telegram_id:"https://t.me/"+row["username"].as<std::string>()}
                 };
                 if(!row["username"].is_null()) member["username"]=row["username"].as<std::string>();
@@ -908,26 +910,48 @@ static http::response<http::string_body> route(const http::request<http::string_
             pqxx::connection c(db_url()); pqxx::work tx(c);
             json from=tg; upsert_user(tx,from);
             const auto row=tx.exec_params1(
-                "SELECT u.id,COUNT(DISTINCT a.day_key) AS active_days,COUNT(DISTINCT m.chat_id) AS group_count "
-                "FROM flame_users u LEFT JOIN flame_members m ON m.user_id=u.id "
-                "LEFT JOIN flame_daily_activity a ON a.user_id=u.id "
-                "WHERE u.telegram_id=$1 GROUP BY u.id",
+                "SELECT u.id,u.coins,"
+                "(SELECT COUNT(DISTINCT a.day_key) FROM flame_daily_activity a WHERE a.user_id=u.id) AS active_days,"
+                "(SELECT COUNT(DISTINCT m.chat_id) FROM flame_members m WHERE m.user_id=u.id AND m.eligible=TRUE) AS group_count,"
+                "(SELECT COALESCE(MAX(s.best_days),0) FROM flame_streaks s JOIN flame_members m ON m.chat_id=s.chat_id WHERE m.user_id=u.id AND m.eligible=TRUE) AS best_streak,"
+                "(SELECT COUNT(*) FROM flame_daily_activity a WHERE a.user_id=u.id) AS activity_marks "
+                "FROM flame_users u WHERE u.telegram_id=$1",
                 tg["id"].get<long long>());
             const auto user_id=row["id"].as<long long>();
             const auto days=row["active_days"].as<long long>();
             const auto groups=row["group_count"].as<long long>();
-            const std::vector<std::tuple<std::string,std::string,std::string,long long>> definitions={
-                {"first_activity","Первая отметка","Отметься в любом групповом огоньке",1},
-                {"week_activity","Неделя активности","Будь активен в 7 разных днях",7},
-                {"month_activity","Месяц активности","Набери активность в 30 разных днях",30},
-                {"hundred_days","100 дней","Набери активность в 100 разных днях",100},
-                {"team_player","Командный игрок","Присоединись к двум группам",2}
+            const auto best_streak=row["best_streak"].as<long long>();
+            const auto coins=row["coins"].as<long long>();
+            const auto marks=row["activity_marks"].as<long long>();
+            struct AchievementDef { const char* code; const char* title; const char* description; long long target; const char* category; const char* metric; };
+            const std::vector<AchievementDef> definitions={
+                {"first_activity","Первая отметка","Отметься в любом групповом огоньке",1,"activity","days"},
+                {"week_activity","Неделя активности","Будь активен в 7 разных днях",7,"activity","days"},
+                {"month_activity","Месяц активности","Набери активность в 30 разных днях",30,"activity","days"},
+                {"hundred_days","100 дней","Набери активность в 100 разных днях",100,"activity","days"},
+                {"ten_marks","Первые 10 отметок","Набери 10 групповых отметок активности",10,"activity","marks"},
+                {"fifty_marks","50 отметок","Набери 50 групповых отметок активности",50,"activity","marks"},
+                {"hundred_marks","100 отметок","Набери 100 групповых отметок активности",100,"activity","marks"},
+                {"team_player","Командный игрок","Присоединись к двум группам",2,"community","groups"},
+                {"three_groups","Своя компания","Присоединись к трём группам",3,"community","groups"},
+                {"five_groups","Большая команда","Присоединись к пяти группам",5,"community","groups"},
+                {"ten_groups","Flame-сообщество","Присоединись к десяти группам",10,"community","groups"},
+                {"streak_week","Неделя огня","Поддержи серию группы 7 дней",7,"special","streak"},
+                {"streak_month","Месяц огня","Поддержи серию группы 30 дней",30,"special","streak"},
+                {"streak_fifty","50 дней огня","Поддержи серию группы 50 дней",50,"special","streak"},
+                {"streak_hundred","Легенда Flame","Поддержи серию группы 100 дней",100,"special","streak"}
             };
             json items=json::array();
             for(const auto& item:definitions) {
-                const auto code=std::get<0>(item);
-                const auto progress=code=="team_player"?groups:days;
-                const auto target=std::get<3>(item);
+                const std::string code=item.code;
+                long long progress=0;
+                const std::string metric=item.metric;
+                if(metric=="days") progress=days;
+                else if(metric=="groups") progress=groups;
+                else if(metric=="streak") progress=best_streak;
+                else if(metric=="coins") progress=coins;
+                else if(metric=="marks") progress=marks;
+                const auto target=item.target;
                 if(progress>=target) {
                     tx.exec_params(
                         "INSERT INTO flame_user_achievements(user_id,code,progress_at_unlock) "
@@ -939,15 +963,15 @@ static http::response<http::string_body> route(const http::request<http::string_
                     "FROM flame_user_achievements WHERE user_id=$1 AND code=$2",
                     user_id,code);
                 const bool unlocked=!saved.empty();
-                json achievement={{"code",code},{"title",std::get<1>(item)},
-                    {"description",std::get<2>(item)},
-                    {"progress",unlocked?target:std::min(progress,target)},
+                json achievement={{"code",code},{"title",item.title},{"description",item.description},
+                    {"category",item.category},{"progress",unlocked?target:std::min(progress,target)},
                     {"target",target},{"unlocked",unlocked}};
                 if(unlocked) achievement["unlockedAt"]=saved[0]["unlocked_at"].as<std::string>();
                 items.push_back(std::move(achievement));
             }
             tx.commit();
-            return response(http::status::ok,json{{"activeDays",days},{"groupCount",groups},{"achievements",items}}.dump());
+            return response(http::status::ok,json{{"activeDays",days},{"groupCount",groups},
+                {"bestStreak",best_streak},{"activityMarks",marks},{"achievements",items}}.dump());
         } catch(const std::exception& e) {
             std::cerr<<"Achievements API error: "<<e.what()<<std::endl;
             return response(http::status::internal_server_error,R"({"error":"achievements_error"})");
