@@ -93,6 +93,8 @@ def main():
         assert blocked_headers.get("Access-Control-Allow-Origin") is None
         assert sql("SELECT version FROM flame_schema_migrations WHERE version=9") == "9"
         wait_until(lambda: mock_state()["webhookUrl"] == "https://api.example/telegram/webhook", "Telegram webhook registration")
+        wait_until(lambda: mock_state()["menuButton"] == {"type": "web_app", "text": "🔥 Flame", "web_app": {"url": "https://mini.example"}}, "persistent Telegram Mini App menu button")
+        wait_until(lambda: {item["command"] for item in mock_state()["commands"]} >= {"start", "help", "join", "leave", "status"}, "Telegram bot command registration")
         bad_webhook = urllib.request.Request(BASE_URL + "/telegram/webhook", data=b'{"update_id":123}', headers={"Content-Type":"application/json"}, method="POST")
         try:
             urllib.request.urlopen(bad_webhook, timeout=5)
