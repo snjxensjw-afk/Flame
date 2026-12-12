@@ -63,6 +63,12 @@ assert group["activeTodayCount"] == 2 and group["requiredTodayCount"] == 2, grou
 
 status, achievements = request("/api/achievements")
 assert status == 200 and achievements["activeDays"] == 1, (status, achievements)
+status, leaderboard = request("/api/groups/-900000000101/leaderboard")
+assert status == 200 and len(leaderboard["entries"]) == 2, (status, leaderboard)
+assert {entry["telegramId"] for entry in leaderboard["entries"]} == {str(USER_ID), str(SHARED_USER_ID)}
+status, denied_leaderboard = request("/api/groups/-900000000101/leaderboard", user_id=UNRELATED_USER_ID)
+assert status == 403, (status, denied_leaderboard)
+
 status, members = request("/api/groups/-900000000101/members")
 assert status == 200 and len(members["members"]) == 2, (status, members)
 assert {member["telegramId"] for member in members["members"]} == {
