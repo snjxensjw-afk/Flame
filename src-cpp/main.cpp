@@ -831,11 +831,49 @@ static http::response<http::string_body> route(const http::request<http::string_
             cost=rate*restored;
             if(confirmation["expectedDays"].get<int>()!=restored || confirmation["expectedCost"].get<long long>()!=cost)
                 return response(http::status::conflict,json{{"error","quote_changed"},{"restoredDays",restored},{"duration",duration_label(restored)},{"coinsRequired",cost}}.dump());
+
+            const auto daily=tx.exec_params1(
+                "SELECT (NOW() AT TIME ZONE ch.timezone)::date::text AS day_key,"
+                "(SELECT COUNT(*) FROM flame_members m WHERE m.chat_id=ch.id AND m.eligible=TRUE "
+                "AND m.eligible_from_day<=(NOW() AT TIME ZONE ch.timezone)::date) AS required_count,"
+                "(SELECT COUNT(*) FROM flame_daily_activity a JOIN flame_members m "
+                "ON m.chat_id=a.chat_id AND m.user_id=a.user_id AND m.eligible=TRUE "
+                "AND m.eligible_from_day<=a.day_key WHERE a.chat_id=ch.id "
+                "AND a.day_key=(NOW() AT TIME ZONE ch.timezone)::date) AS active_count "
+                "FROM flame_chats ch WHERE ch.id=$1",chat_id);
+            const auto day_key=daily["day_key"].as<std::string>();
+            const bool today_complete=daily["required_count"].as<long long>()>=2 &&
+                daily["active_count"].as<long long>()>=daily["required_count"].as<long long>();
+            const auto restored_current=restored+(today_complete?1:0);
             const auto key="streak-restore:"+std::to_string(chat_id)+":"+streak[0]["restore_stamp"].as<std::string>();
             const auto balance=wallet_adjust(tx,user_id,-cost,"streak_restore",key);
-            tx.exec_params("UPDATE flame_streaks s SET current_days=broken_days,broken_days=0,broken_at=NULL,status='ACTIVE',last_day_key=(NOW() AT TIME ZONE ch.timezone)::date-1 FROM flame_chats ch WHERE s.chat_id=$1 AND ch.id=s.chat_id",chat_id);
+            tx.exec_params(
+                "UPDATE flame_streaks SET current_days=$2,best_days=GREATEST(best_days,$2),"
+                "broken_days=0,broken_at=NULL,status='ACTIVE',"
+                "last_day_key=CASE WHEN $3 THEN $4::date ELSE $4::date-1 END WHERE chat_id=$1",
+                chat_id,restored_current,today_complete,day_key);
+
+            // Count an already-completed day at restoration and issue its
+            // daily reward with the same idempotency key as normal completion.
+            if(today_complete) {
+                const auto daily_reward=optional_positive_env("FLAME_DAILY_REWARD_COINS");
+                if(daily_reward>0) {
+                    const auto rewarded=tx.exec_params(
+                        "SELECT m.user_id FROM flame_members m JOIN flame_daily_activity a "
+                        "ON a.chat_id=m.chat_id AND a.user_id=m.user_id AND a.day_key=$2::date "
+                        "WHERE m.chat_id=$1 AND m.eligible=TRUE AND m.eligible_from_day<=$2::date "
+                        "ORDER BY m.user_id",chat_id,day_key);
+                    for(const auto& member_row:rewarded) {
+                        const auto reward_user=member_row["user_id"].as<long long>();
+                        const auto reward_key="daily-group-reward:"+std::to_string(chat_id)+":"+
+                            day_key+":"+std::to_string(reward_user);
+                        wallet_adjust(tx,reward_user,daily_reward,"group_daily_streak_reward",reward_key);
+                    }
+                }
+            }
             tx.commit();
-            return response(http::status::ok,json{{"restoredDays",restored},{"coinsSpent",cost},{"balance",balance}}.dump());
+            return response(http::status::ok,json{{"restoredDays",restored},{"currentDays",restored_current},
+                {"todayCounted",today_complete},{"coinsSpent",cost},{"balance",balance}}.dump());
         } catch(const std::runtime_error& e) {
             const std::string message=e.what();
             if(message.find("Insufficient Flame Coins")!=std::string::npos)
