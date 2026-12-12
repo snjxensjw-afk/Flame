@@ -1,349 +1,72 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090607">
-<title>Flame — Mini App</title>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#09050a"><title>Flame</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{
-  color-scheme:dark;--bg:#090607;--card:#1b1212;--card2:#241514;--line:#63382d;
-  --text:#fff8f4;--muted:#b7a5a0;--orange:#ff7415;--gold:#ffbf35;
-  --safe:env(safe-area-inset-bottom,0px)
-}
-*{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
-body{background:radial-gradient(ellipse at 50% 12%,#4a170d66,transparent 35%),radial-gradient(ellipse at 50% 70%,#2d100c33,transparent 40%),#090607;font-size:15px}
-button,select{font:inherit;color:inherit;cursor:pointer}
-button{ -webkit-tap-highlight-color:transparent }
-.app{width:min(100%,620px);margin:0 auto;padding:calc(16px + env(safe-area-inset-top,0px)) 17px calc(105px + var(--safe))}
-.top{display:flex;align-items:center;justify-content:space-between;margin:3px 1px 18px}
-.brand{display:flex;align-items:center;gap:10px;font-size:25px;font-weight:950;letter-spacing:-.7px}
-.brandmark{width:37px;height:42px;filter:drop-shadow(0 0 12px #ff5b18)}
-.coins-pill{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 8px;border:1px solid #86543b88;border-radius:28px;background:linear-gradient(120deg,#291a18,#160e10);font-size:14px;font-weight:850;box-shadow:inset 0 1px #ffffff18}
-.coin-mini{width:27px;height:27px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff5a2,#ffbf26 55%,#c66a0c);color:#8e4007;font-size:16px;box-shadow:0 0 12px #ffb52677}
-.add{width:28px;height:28px;border:0;border-radius:50%;background:linear-gradient(140deg,#ffb52e,#e95a0d);font-size:20px;font-weight:900;line-height:1;color:white}
-.page{display:none}.page.active{display:block}
-.hero{position:relative;isolation:isolate;overflow:hidden;min-height:405px;padding:15px 16px 21px;border:1px solid #ff8c4c9c;border-radius:27px;background:radial-gradient(ellipse at 50% 55%,#ff631b88 0,#a62a0d6b 30%,#48140d55 55%,transparent 73%),linear-gradient(150deg,#1b0c0b,#170b0b 55%,#3b1109);box-shadow:0 12px 42px #f34b172e,inset 0 1px #ffffff25}
-.hero:before{content:"";position:absolute;z-index:-1;left:-12%;right:-12%;bottom:-45px;height:180px;background:radial-gradient(ellipse,#ff8a0d 0,#f34a0ba6 35%,transparent 73%);filter:blur(24px)}
-.hero:after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(180deg,transparent 52%,#ff4a0b22);pointer-events:none}
-.hero-head{display:flex;align-items:center;justify-content:space-between;gap:8px;position:relative;z-index:2}
-.eyebrow{font-size:9px;line-height:1.3;letter-spacing:1.15px;font-weight:900;color:#f0b999;text-transform:uppercase}
-.connection{font-size:11px;color:#edc9b8;white-space:nowrap}
-.connection:before{content:"";display:inline-block;width:6px;height:6px;margin:0 6px 1px 0;border-radius:50%;background:#ffad33;box-shadow:0 0 8px #ff8a22}
-.fire-stage{height:215px;display:grid;place-items:center;position:relative;margin-top:3px}
-.fire-halo{position:absolute;width:230px;height:150px;border:1px solid #ff8a2c30;border-radius:50%;transform:rotate(-8deg);box-shadow:0 0 45px #ff5b1822,inset 0 0 30px #ff7b1920}
-.fire-art{width:205px;height:220px;position:relative;filter:drop-shadow(0 0 13px #ff8b19) drop-shadow(0 0 34px #ff3b0a);animation:flameFloat 3s ease-in-out infinite}
-.fire-art svg{width:100%;height:100%;overflow:visible}
-.spark{position:absolute;width:4px;height:4px;border-radius:50%;background:#ffd75a;box-shadow:0 0 10px #ffb52b}
-.spark.a{left:18%;top:27%}.spark.b{right:18%;top:34%;width:3px;height:3px}.spark.c{left:28%;bottom:16%;width:3px;height:3px}
-.streak-number{text-align:center;font-size:57px;line-height:1;font-weight:1000;letter-spacing:-2px;text-shadow:0 2px 12px #4c1008}
-.streak-number .mini-fire{font-size:43px;vertical-align:3px}
-.duration{text-align:center;margin-top:10px}
-.duration span{display:inline-flex;align-items:center;gap:7px;padding:6px 16px;border:1px solid #ffbd3e66;border-radius:99px;background:linear-gradient(90deg,#ff9e13,#ff4b08);color:#fff2a1;font-size:15px;font-weight:950;box-shadow:0 4px 18px #ff641d66}
-.hero-title{text-align:center;margin:17px 0 6px;font-size:18px;font-weight:900}
-.hero-date{text-align:center;color:#d4b8ac;font-size:13px}
-.section{margin-top:17px}
-.section-head{display:flex;align-items:center;justify-content:space-between;margin:0 3px 10px}
-.section-title{font-size:16px;font-weight:950}
-.section-action{border:0;background:none;color:#f5b277;font-size:12px;font-weight:850;padding:5px}
-.glass{border:1px solid #70443799;border-radius:24px;background:linear-gradient(145deg,#241819f5,#171113f7);box-shadow:inset 0 1px #ffffff13,0 10px 28px #0007;backdrop-filter:blur(14px)}
-.activity{padding:15px 15px 16px}
-.activity-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.activity-name{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:900}
-.people-icon{width:27px;height:27px;color:#ffc15a}
-.today{font-size:13px;color:#d5c5bf;white-space:nowrap}.green-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#43d18b;margin-left:5px;box-shadow:0 0 8px #43d18b88}
-.activity-row{display:flex;align-items:center;gap:10px}
-.avatars{display:flex;align-items:center;min-width:0;flex:1}
-.avatar{position:relative;overflow:hidden;width:43px;height:43px;flex:0 0 43px;margin-right:-7px;border:2px solid #63372a;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#d9a080,#503027);color:#fff;font-size:14px;font-weight:900}
-.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
-.avatar-more{display:grid;place-items:center;width:39px;height:39px;flex:0 0 39px;margin-left:10px;border-radius:50%;background:#51271d;color:#ffcb88;border:1px solid #a85b32;font-size:12px;font-weight:900}
-.activity-percent{font-size:26px;font-weight:1000;white-space:nowrap}
-.progress{height:8px;margin-top:12px;border-radius:99px;background:#ffffff20;overflow:hidden}
-.progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#ffc12d,#ff6811);box-shadow:0 0 13px #ff6c22}
-.activity-caption{display:flex;justify-content:space-between;gap:8px;margin-top:7px;color:#bba9a4;font-size:11px}
-.balance{display:flex;align-items:center;gap:13px;min-height:116px;padding:13px 14px;position:relative;overflow:hidden}
-.balance:before{content:"";position:absolute;left:-45px;bottom:-75px;width:180px;height:160px;background:radial-gradient(circle,#ff7c1644,transparent 70%);pointer-events:none}
-.wallet-art{width:94px;height:86px;flex:0 0 94px;position:relative;display:grid;place-items:center}
-.wallet-art svg{width:100%;height:100%;filter:drop-shadow(0 4px 10px #ff8d1680)}
-.balance-copy{flex:1;min-width:0;position:relative}
-.balance-label{font-size:15px;font-weight:900;margin-bottom:7px}
-.balance-amount{font-size:27px;font-weight:1000;white-space:nowrap;letter-spacing:-.7px}
-.balance-amount small{font-size:16px;color:#ffb62f;letter-spacing:-.2px}
-.history-btn{position:relative;border:1px solid #ffbd4a;border-radius:15px;padding:12px 13px;background:linear-gradient(100deg,#ff9f14,#f04a0d);font-size:13px;font-weight:950;white-space:nowrap;box-shadow:0 5px 16px #fa5c1838}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
-.shortcut{min-height:111px;padding:12px 10px;display:flex;align-items:center;gap:10px;text-align:left;border:1px solid #633d33;border-radius:22px;background:linear-gradient(145deg,#251a1b,#171214);box-shadow:inset 0 1px #ffffff12;position:relative}
-.shortcut-icon{width:52px;height:52px;flex:0 0 52px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#733019,#351713);color:#ffb72f;box-shadow:0 0 18px #f45b1b2b}
-.shortcut-icon svg{width:29px;height:29px;stroke:currentColor;fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-.shortcut-copy{min-width:0;flex:1}
-.shortcut strong{display:block;font-size:14px;font-weight:950;line-height:1.2}
-.shortcut small{display:block;color:#bbaeb0;font-size:11px;line-height:1.35;margin-top:5px}
-.chevron{font-size:22px;color:#c5b7b7;margin-left:auto}
-.nav{position:fixed;z-index:20;left:50%;bottom:0;transform:translateX(-50%);width:min(620px,100%);padding:9px 10px calc(10px + var(--safe));display:grid;grid-template-columns:repeat(4,1fr);background:#171113f5;border-top:1px solid #694034;backdrop-filter:blur(22px);box-shadow:0 -8px 30px #0008}
-.nav button{border:0;background:none;color:#898084;padding:4px 2px;display:grid;justify-items:center;gap:3px;font-size:11px;font-weight:850}
-.nav button svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.nav button.active{color:#ffb52e;text-shadow:0 0 14px #ff751d88}
-.toast{position:fixed;z-index:30;left:15px;right:15px;bottom:calc(88px + var(--safe));max-width:520px;margin:auto;padding:12px 15px;border:1px solid #ff9b5b66;border-radius:14px;background:#2a1712;display:none;font-size:13px}
-.toast.show{display:block;animation:fade .2s ease}
-.pagetitle{font-size:25px;font-weight:1000;letter-spacing:-.6px;margin:5px 2px 15px}
-.notice{padding:15px 16px;color:#cdbab2;font-size:13px}
-.list{overflow:hidden}
-.item{padding:14px 15px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #ffffff12}
-.item:last-child{border:0}
-.item-icon{width:40px;height:40px;flex:0 0 40px;border-radius:13px;display:grid;place-items:center;background:#ff8a1b20;color:#ffbd53;font-size:19px}
-.item-copy{flex:1;min-width:0}
-.item-copy strong{display:block;font-size:14px}
-.item-copy small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
-.delta{font-weight:950;color:#ffb45b}.positive{color:#5bd69a}
-.podium-wrap{padding:17px 12px 14px;background:radial-gradient(ellipse at 50% 5%,#8c3a1238,transparent 58%),linear-gradient(145deg,#241718,#171113)}
-.podium-title{text-align:center;font-size:15px;font-weight:950;margin:0 0 16px;color:#ffe4c5}
-.podium{display:grid;grid-template-columns:1fr 1.12fr 1fr;align-items:end;gap:7px;min-height:190px}
-.podium-place{text-align:center;min-width:0}
-.podium-avatar{width:48px;height:48px;margin:0 auto 6px;border-radius:50%;overflow:hidden;border:2px solid #ffffff44;background:#51382d;display:grid;place-items:center;font-weight:900}
-.podium-avatar img{width:100%;height:100%;object-fit:cover}
-.podium-place.first .podium-avatar{width:61px;height:61px;border-color:#ffd45a;box-shadow:0 0 20px #ffae2d55}
-.podium-name{font-size:11px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.podium-score{font-size:12px;color:#ffc15a;font-weight:950;margin:4px 0 7px}
-.podium-bar{height:57px;border:1px solid #ffffff17;border-bottom:0;border-radius:11px 11px 0 0;display:grid;place-items:center;font-size:22px;font-weight:1000;background:linear-gradient(180deg,#8b6a51,#49342e)}
-.podium-place.first .podium-bar{height:88px;background:linear-gradient(180deg,#ffb92f,#9e4a12)}
-.podium-place.second .podium-bar{height:67px}.podium-place.third .podium-bar{height:42px;background:linear-gradient(180deg,#9a6b4c,#50352b)}
-.podium-rest{margin-top:12px;overflow:hidden}
-#leaderboardGroup{width:100%;padding:13px;border-radius:14px;background:#211416;border:1px solid #70402f}
-.restore{width:100%;margin-top:12px;border:1px solid #ff9c4b66;background:#ff8b1a18;color:#ffc17d;border-radius:13px;padding:11px;font-weight:900}
-.empty{text-align:center;padding:22px 18px;color:#cdbab2;font-size:13px}
-@keyframes flameFloat{50%{transform:translateY(-5px) scale(1.025)}}
-@keyframes fade{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
-@media(min-width:700px){.app{width:min(100%,760px);padding-left:24px;padding-right:24px}.nav{width:min(760px,100%)}.hero{min-height:430px}.fire-stage{height:230px}.fire-art{width:220px;height:235px}.shortcut{min-height:125px;padding:15px 13px}.shortcut-icon{width:58px;height:58px;flex-basis:58px}.shortcut strong{font-size:16px}.shortcut small{font-size:13px}}
-@media(max-width:390px){.app{padding-left:13px;padding-right:13px}.brand{font-size:23px}.hero{min-height:380px}.fire-stage{height:195px}.fire-art{width:185px;height:200px}.streak-number{font-size:51px}.avatar{width:37px;height:37px;flex-basis:37px}.activity-percent{font-size:23px}.wallet-art{width:72px;flex-basis:72px}.balance-amount{font-size:23px}.balance-amount small{font-size:13px}.history-btn{padding:10px 9px;font-size:12px}.shortcut{min-height:100px;padding:10px 8px;gap:7px}.shortcut-icon{width:44px;height:44px;flex-basis:44px}.shortcut-icon svg{width:25px;height:25px}.shortcut strong{font-size:13px}.shortcut small{font-size:10px}.chevron{font-size:18px}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
-</style>
-</head>
-<body>
-<div class="app">
-<header class="top">
-  <div class="brand">
-    <svg class="brandmark" viewBox="0 0 64 72" aria-hidden="true"><path fill="#ff7a12" d="M34 2C37 18 18 24 22 42c-6-4-7-11-7-15C4 40 6 58 20 66c13 8 34 1 38-15 4-14-6-25-14-33 1 11-4 16-8 19C42 22 39 12 34 2Z"/><path fill="#ffd34c" d="M34 35c-1 9-12 13-9 24 2 7 11 11 18 6 8-6 3-16-2-22-1 6-4 8-7 9 2-7 2-12 0-17Z"/></svg>
-    Flame
-  </div>
-  <button class="coins-pill" data-page="wallet"><span class="coin-mini">✦</span><span id="topCoins">—</span> FC <span class="add">+</span></button>
-</header>
+:root{color-scheme:dark;--bg:#090509;--panel:#160c17;--panel2:#21101e;--line:#57304f;--pink:#d52c9a;--orange:#ff6815;--gold:#ffbd35;--muted:#bca9bb;--safe:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:#fff7ff;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}body{background:radial-gradient(ellipse at 50% 5%,#32102c 0,transparent 37%),radial-gradient(ellipse at 50% 55%,#180a16 0,transparent 65%),#080508;font-size:14px}button,select{font:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}.app{width:min(100%,520px);margin:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 15px calc(90px + var(--safe))}
+header{height:44px;display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}.brand{display:flex;align-items:center;gap:8px;font-size:19px;font-weight:950;letter-spacing:-.4px}.brand-fire{font-size:26px;filter:drop-shadow(0 0 8px #ff5b24)}.gear{width:37px;height:37px;border:0;background:transparent;font-size:23px;color:#eee0f1}
+.page{display:none}.page.active{display:block}.page-title{font-size:24px;line-height:1.15;font-weight:950;margin:5px 0 15px;letter-spacing:-.6px}
+.card{border:1px solid #633b5c;border-radius:22px;background:linear-gradient(145deg,#241322ed,#130b15f5);box-shadow:inset 0 1px #ffffff18,0 8px 25px #0008;overflow:hidden}
+.hero{position:relative;min-height:330px;padding:14px 14px 17px;border-color:#a34a74;background:radial-gradient(ellipse at 50% 47%,#d94c1c8c 0,#6d1c255c 36%,transparent 68%),linear-gradient(155deg,#170b19,#160817 65%,#30101e);isolation:isolate}
+.hero:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 100%,#ff651c88,transparent 55%),linear-gradient(180deg,transparent 45%,#fa4a1826)}
+.hero-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:900;letter-spacing:1px;color:#eac2d7}.status{font-size:11px;letter-spacing:0;font-weight:600;color:#d4bdce}
+.fire-scene{height:174px;display:grid;place-items:center;position:relative;margin-top:0}.fire-scene:before{content:"";position:absolute;width:190px;height:125px;border-radius:50%;background:#ff4e19;filter:blur(42px);opacity:.28}.big-fire{font-size:145px;line-height:1;filter:drop-shadow(0 0 13px #ffb02c) drop-shadow(0 0 30px #ff3c18);transform:translateY(7px)}
+.streak-panel{position:relative;margin:-10px 0 0;padding:13px 13px 12px;border:1px solid #ff9a4e;border-radius:20px;background:linear-gradient(110deg,#5b1d16ed,#28101deF 72%);box-shadow:0 0 22px #ff541d55,inset 0 1px #fff5}
+.streak-layout{display:flex;align-items:center;gap:10px}.streak-symbol{font-size:57px;filter:drop-shadow(0 0 12px #ff7b20)}.streak-main{flex:1;text-align:center}.streak-label{font-size:14px;font-weight:900}.streak-number{font-size:52px;font-weight:1000;line-height:1.05;letter-spacing:-2px}.streak-number small{font-size:14px;letter-spacing:0}.record{width:67px;text-align:center;border-left:1px solid #ffffff26;padding-left:9px}.record b{display:block;font-size:25px;color:#ffca45}.record span{font-size:11px;color:#f5d6c6}.start-date{text-align:center;color:#e8c5bd;font-size:11px;margin-top:8px}
+.section{margin-top:13px}.section-title{font-size:14px;font-weight:950;margin:0 2px 9px}.activity{padding:13px 13px 12px}.activity-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.activity-top strong{font-size:14px}.activity-top span{font-size:11px;color:#d6b8c8}.avatar-row{display:flex;align-items:center;gap:0}.avatar{width:34px;height:34px;margin-right:-5px;border-radius:50%;border:2px solid #e08b52;background:linear-gradient(145deg,#bd8c75,#3b283d);display:grid;place-items:center;font-size:11px;font-weight:900;overflow:hidden;position:relative;flex:0 0 34px}.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.more{width:36px;height:34px;margin-left:10px;border-radius:50%;background:#41213c;border:1px solid #a34a73;display:grid;place-items:center;font-size:11px;font-weight:900}.percent{font-size:23px;font-weight:1000;margin-left:auto}.activity-line{display:flex;align-items:center;gap:10px}.progress{height:8px;background:#ffffff25;border-radius:20px;overflow:hidden;margin-top:10px}.progress i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#ff9b25,#ffcf42);box-shadow:0 0 12px #ff8b23}.subline{display:flex;justify-content:space-between;color:#c6aebe;font-size:10px;margin-top:6px}
+.coins-card{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:82px;background:linear-gradient(110deg,#321a18,#20101b 70%,#3a151b);border-color:#9a5136}.coins-art{font-size:46px;filter:drop-shadow(0 0 12px #ffad2e)}.coins-copy{flex:1}.coins-copy small{display:block;color:#e0c4bd;font-size:12px}.coins-copy b{font-size:22px}.arrow{font-size:25px;color:#ffd18a}
+.shortcut-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.shortcut{min-height:78px;border:1px solid #673c5a;border-radius:18px;background:linear-gradient(145deg,#321323,#180e1c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:inset 0 1px #fff2}.shortcut i{font-style:normal;font-size:26px;filter:drop-shadow(0 0 8px #ff761e)}.shortcut span{font-size:11px;font-weight:850}
+.search{width:100%;height:42px;border:1px solid #56334f;border-radius:24px;background:#211326;color:white;padding:0 15px;outline:none;margin:0 0 13px}.friend-banner{padding:14px;margin-bottom:13px;background:radial-gradient(circle at 20% 50%,#782b85,#24152c 60%,#170d1b);border-color:#754a7c}.friend-banner-head{display:flex;align-items:center;gap:12px;font-weight:900}.friend-banner-head i{font-style:normal;font-size:35px;filter:drop-shadow(0 0 10px #e34bff)}.friend-faces{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.friend-faces .avatar{width:44px;height:44px;flex-basis:44px;margin:0}
+.rows{overflow:hidden}.row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #ffffff12;min-height:53px}.row:last-child{border-bottom:0}.row .avatar{margin:0;width:36px;height:36px;flex-basis:36px}.row-copy{flex:1;min-width:0}.row-copy b{font-size:13px}.row-copy small{display:block;color:#c2aebe;font-size:10px;margin-top:3px}.row-meta{font-size:12px;color:#ffbf55;white-space:nowrap}
+.toggle-tabs{display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:25px;background:#29142b;margin:0 0 13px;border:1px solid #553050}.toggle-tabs button{border:0;border-radius:22px;background:transparent;padding:9px;color:#d4c1d5;font-size:12px}.toggle-tabs button.active{background:linear-gradient(100deg,#ff9e1d,#ff5015);color:white;box-shadow:0 0 16px #ff6a2855}
+.podium{display:grid;grid-template-columns:1fr 1.12fr 1fr;align-items:end;gap:7px;padding:15px 10px 0;min-height:220px;background:radial-gradient(ellipse at 50% 80%,#e83b1e6b,transparent 57%),linear-gradient(145deg,#2c1120,#170c19);border-color:#85435e}.podium-person{text-align:center;min-width:0}.podium-person .avatar{width:57px;height:57px;flex-basis:57px;margin:0 auto 6px;border:3px solid #9c8ac2}.podium-person.first .avatar{width:70px;height:70px;flex-basis:70px;border-color:#ffd34c;box-shadow:0 0 18px #ffb72f}.crown{font-size:22px;margin-bottom:1px}.podium-name{font-size:11px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.podium-days{font-size:11px;color:#ffd16b;margin:4px 0 6px}.podium-base{height:58px;background:linear-gradient(#8d3b39,#411b2a);border:1px solid #9b4c52;border-radius:10px 10px 0 0;font-size:21px;font-weight:1000;padding-top:9px}.first .podium-base{height:88px;background:linear-gradient(#ffb52e,#b94a19)}.second .podium-base{height:68px}.third .podium-base{height:48px}
+.money-hero{text-align:center;padding:15px 14px 17px;background:radial-gradient(ellipse at 50% 55%,#ff761f70,transparent 60%),linear-gradient(145deg,#28101c,#160b17);border-color:#8c4a4b}.money-pile{font-size:85px;line-height:1.2;filter:drop-shadow(0 0 15px #ffae26)}.money-balance{font-size:31px;font-weight:1000;margin:3px 0 12px}.primary{border:1px solid #ffb341;border-radius:14px;padding:12px 15px;background:linear-gradient(100deg,#ff9d16,#f44712);font-weight:950;width:100%;box-shadow:0 5px 17px #ff5b2444}
+.achievement-summary{display:flex;align-items:center;gap:13px;padding:13px;background:radial-gradient(circle at 15% 50%,#ff8b1d9c,transparent 50%),linear-gradient(120deg,#5a251c,#281126);border-color:#a45a39}.medal{font-size:57px;filter:drop-shadow(0 0 12px #ffb12b)}.summary-count{font-size:28px;font-weight:1000}.summary-count small{display:block;font-size:10px;font-weight:500;color:#e0c6d6}
+.filters{display:flex;gap:6px;overflow:auto;margin:10px 0}.filters button{white-space:nowrap;border:1px solid #55304e;background:#211322;border-radius:20px;padding:8px 13px;font-size:10px}.filters button.active{background:linear-gradient(100deg,#ff9b1c,#f34b14);border-color:#ffb34a}
+.profile-card{display:flex;align-items:center;gap:13px;padding:13px;background:linear-gradient(110deg,#3b171f,#1b101d);border-color:#7c4658}.profile-photo{width:68px;height:68px;flex:0 0 68px;border-radius:50%;border:3px solid #ff8e36;background:#503046;display:grid;place-items:center;font-size:28px;overflow:hidden}.profile-photo img{width:100%;height:100%;object-fit:cover}.profile-info b{display:block;font-size:14px}.profile-info small{display:block;color:#ffcb6b;font-size:11px;margin-top:5px}
+.nav{position:fixed;z-index:10;bottom:0;left:50%;transform:translateX(-50%);width:min(520px,100%);display:grid;grid-template-columns:repeat(5,1fr);padding:8px 6px calc(8px + var(--safe));background:#170d1bf5;border-top:1px solid #65405f;backdrop-filter:blur(20px);box-shadow:0 -8px 25px #0009}.nav button{border:0;background:none;color:#a38ea4;display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px;font-size:9px}.nav button i{font-style:normal;font-size:20px}.nav button.active{color:#ffb52f;text-shadow:0 0 12px #ff731c}
+.notice{padding:16px;text-align:center;color:#d5c1d2;font-size:12px}.empty{text-align:center;padding:20px;color:#d1bbcd;font-size:12px}.spacer{height:8px}
+@media(min-width:700px){.app,.nav{width:min(520px,100%)}}
+</style></head>
+<body><div class="app">
+<header><div class="brand"><span class="brand-fire">🔥</span>Flame</div><button class="gear" data-go="settings" aria-label="Настройки">⚙</button></header>
 <main>
 <section class="page active" id="home">
-  <div class="hero">
-    <div class="hero-head"><div class="eyebrow">ЛУЧШАЯ СЕРИЯ СРЕДИ ТВОИХ ГРУПП</div><div class="connection" id="connection">Подключаемся</div></div>
-    <div class="fire-stage">
-      <div class="fire-halo"></div>
-      <div class="fire-art" aria-label="Огонь Flame">
-        <svg viewBox="0 0 220 240" role="img">
-          <defs>
-            <linearGradient id="outerFire" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffed65"/><stop offset=".34" stop-color="#ff8a12"/><stop offset=".72" stop-color="#ff3d0b"/><stop offset="1" stop-color="#b91512"/></linearGradient>
-            <linearGradient id="innerFire" x1="0" y1="0" x2=".2" y2="1"><stop stop-color="#fffba0"/><stop offset=".55" stop-color="#ffd43d"/><stop offset="1" stop-color="#ff8b16"/></linearGradient>
-          </defs>
-          <path fill="url(#outerFire)" d="M111 5c12 29 5 45-5 61 28-14 37-36 37-36 30 39 48 68 43 108-5 45-38 83-82 83-47 0-81-34-81-78 0-30 17-57 43-82-2 23 5 35 17 42C78 67 95 39 111 5Z"/>
-          <path fill="#ff5b0d" opacity=".8" d="M112 58c8 22 2 38-8 54 18-10 27-23 27-23 20 25 31 48 27 72-4 28-22 49-49 49-28 0-48-20-48-47 0-19 10-35 25-49-1 14 4 22 11 27-1-30 8-57 15-83Z"/>
-          <path fill="url(#innerFire)" d="M112 103c7 18 1 29-5 40 12-6 17-16 17-16 15 19 23 35 20 51-3 19-17 33-36 33-20 0-34-14-34-33 0-13 7-25 18-35 0 10 3 15 8 19-1-22 5-41 12-59Z"/>
-        </svg>
-      </div>
-      <i class="spark a"></i><i class="spark b"></i><i class="spark c"></i>
-    </div>
-    <div class="streak-number"><span class="mini-fire">🔥</span> <span id="days">—</span></div>
-    <div class="duration"><span id="duration">Загружаем данные…</span></div>
-    <div class="hero-title" id="heroMsg">Твоя серия продолжается!</div>
-    <div class="hero-date" id="heroSub">▦ Начата — дата появится из данных серии</div>
-  </div>
-
-  <section class="section">
-    <div class="section-head"><div class="section-title">👥 Активность группы</div><button class="section-action" data-page="friends">Сегодня <span class="green-dot"></span></button></div>
-    <div id="activityGroups"><div class="glass activity empty">Загружаем огоньки…</div></div>
-  </section>
-
-  <section class="section">
-    <div class="glass balance">
-      <div class="wallet-art">
-        <svg viewBox="0 0 120 100" aria-hidden="true">
-          <defs><linearGradient id="goldWallet" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff17b"/><stop offset=".5" stop-color="#ffae16"/><stop offset="1" stop-color="#d65b08"/></linearGradient></defs>
-          <path d="M24 28 38 12h51l12 16" fill="none" stroke="#ffd04a" stroke-width="8" stroke-linecap="round"/>
-          <rect x="17" y="27" width="82" height="59" rx="12" fill="url(#goldWallet)" stroke="#ffda59" stroke-width="3"/>
-          <path d="M17 43h82" stroke="#a94b08" stroke-width="3" opacity=".55"/>
-          <rect x="72" y="48" width="42" height="27" rx="8" fill="#ffcf39" stroke="#fff17a" stroke-width="2"/>
-          <circle cx="87" cy="61" r="5" fill="#b85b08"/>
-          <circle cx="31" cy="81" r="17" fill="url(#goldWallet)" stroke="#ffe46b" stroke-width="3"/><path d="M25 81h12m-6-6v12" stroke="#b65b08" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="91" cy="87" r="13" fill="url(#goldWallet)" stroke="#ffe46b" stroke-width="2"/><path d="M87 87h8" stroke="#b65b08" stroke-width="3"/>
-        </svg>
-      </div>
-      <div class="balance-copy"><div class="balance-label">Баланс</div><div class="balance-amount"><span id="balance">—</span> <small>Flame Coins</small></div></div>
-      <button class="history-btn" data-page="wallet">История →</button>
-    </div>
-  </section>
-
-  <section class="section">
-    <div class="grid">
-      <button class="shortcut" data-page="home"><span class="shortcut-icon"><svg viewBox="0 0 24 24"><path d="M12 2c2 5-2 7-1 10 2-1 3-3 3-3 4 5 5 8 3 11-3 4-10 3-12-1-2-4 0-8 4-11-1 3 0 4 2 5-1-5 1-8 1-11Z"/></svg></span><span class="shortcut-copy"><strong>Главная</strong><small>Твои огоньки<br>и прогресс</small></span><span class="chevron">›</span></button>
-      <button class="shortcut" data-page="friends"><span class="shortcut-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M17 5a4 4 0 0 1 0 7m2 3a5 5 0 0 1 3 5v1"/></svg></span><span class="shortcut-copy"><strong>Друзья</strong><small>Совместные<br>серии</small></span><span class="chevron">›</span></button>
-      <button class="shortcut" data-page="achievements"><span class="shortcut-icon"><svg viewBox="0 0 24 24"><path d="M8 4h8v4a4 4 0 0 1-8 0V4ZM8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 0v5m-4 4h8m-7-4h6v4H9z"/></svg></span><span class="shortcut-copy"><strong>Достижения</strong><small>Рекорды и<br>награды</small></span><span class="chevron">›</span></button>
-      <button class="shortcut" data-page="wallet"><span class="shortcut-icon"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12H3zM3 8h18M16 13h5m-5 0a2 2 0 1 0 0 4h5v-4zM6 5V3h12v2"/></svg></span><span class="shortcut-copy"><strong>Кошелёк</strong><small>Flame Coins<br>и операции</small></span><span class="chevron">›</span></button>
-      <button class="shortcut" data-page="rating"><span class="shortcut-icon"><svg viewBox="0 0 24 24"><path d="M4 20V12h4v8M10 20V5h4v15m2 0V9h4v11M2 20h20"/></svg></span><span class="shortcut-copy"><strong>Рейтинг</strong><small>Лидеры и серии</small></span><span class="chevron">›</span></button>
-      <button class="shortcut" data-page="settings"><span class="shortcut-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.6.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.6-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.9l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.6-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.6.9l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.9Z"/></svg></span><span class="shortcut-copy"><strong>Настройки</strong><small>Часовой пояс<br>и уведомления</small></span><span class="chevron">›</span></button>
-    </div>
-  </section>
+<div class="hero card"><div class="hero-head"><span>FLAME</span><span class="status" id="connection">Подключаемся</span></div><div class="fire-scene"><div class="big-fire">🔥</div></div>
+<div class="streak-panel"><div class="streak-layout"><div class="streak-symbol">🔥</div><div class="streak-main"><div class="streak-label">Твоя серия</div><div class="streak-number"><span id="streakDays">—</span> <small>дней</small></div></div><div class="record">👑<b id="recordDays">—</b><span>дней<br>Рекорд</span></div></div><div class="start-date" id="startDate">▣ С даты начала серии</div></div></div>
+<div class="section"><div class="section-title">Активность группы</div><div id="homeActivity" class="card activity"><div class="empty">Подключаемся к серверу…</div></div></div>
+<div class="section card coins-card" data-go="wallet"><div class="coins-art">🪙</div><div class="coins-copy"><small>Flame Coins</small><b><span id="homeCoins">—</span> FC</b></div><span class="arrow">›</span></div>
+<div class="section shortcut-grid"><button class="shortcut" data-go="rating"><i>🏆</i><span>Рейтинг</span></button><button class="shortcut" data-go="achievements"><i>🏅</i><span>Достижения</span></button><button class="shortcut" data-go="wallet"><i>👛</i><span>Кошелёк</span></button></div>
 </section>
-
-<section class="page" id="friends"><h1 class="pagetitle">Друзья</h1><div class="glass notice">👥 Участники твоих совместных серий</div><div id="friendsList" class="glass list section">Загружаем участников…</div></section>
-<section class="page" id="wallet"><h1 class="pagetitle">Кошелёк</h1><div class="glass balance"><div class="wallet-art">🪙</div><div class="balance-copy"><div class="balance-label">Доступно</div><div class="balance-amount"><span id="walletBalance">—</span> <small>Flame Coins</small></div></div></div><section class="section"><div class="section-head"><div class="section-title">Последние операции</div></div><div id="transactions" class="glass list">Загружаем историю…</div></section></section>
-<section class="page" id="achievements"><h1 class="pagetitle">Достижения</h1><div class="glass notice" id="achievementSummary">🏆 Собираем твои результаты…</div><div class="glass list section" id="achievementsList"></div></section>
-<section class="page" id="rating"><h1 class="pagetitle">Рейтинг</h1><div class="glass notice">Топ участников по количеству активных дней в выбранной группе.</div><div class="section"><select id="leaderboardGroup"></select></div><div id="leaderboardList" class="section">Выбери группу.</div></section>
-<section class="page" id="settings"><h1 class="pagetitle">Настройки</h1><div class="glass list" id="profile">Загружаем профиль…</div><div class="glass notice section">🌍 Часовой пояс каждой группы задаётся на сервере.</div></section>
-</main>
-</div>
-
-<nav class="nav" aria-label="Основная навигация">
-<button class="active" data-page="home"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/></svg>Главная</button>
-<button data-page="friends"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2m1-14a4 4 0 0 1 0 8m2 2a5 5 0 0 1 3 5"/></svg>Друзья</button>
-<button data-page="rating"><svg viewBox="0 0 24 24"><path d="M4 20V12h4v8M10 20V5h4v15m2 0V9h4v11M2 20h20"/></svg>Рейтинг</button>
-<button data-page="wallet"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8m-4-4v8"/></svg>Кошелёк</button>
-</nav>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-
+<section class="page" id="friends"><h1 class="page-title">Друзья</h1><input class="search" id="friendSearch" placeholder="⌕  Поиск друзей…"><div class="card friend-banner"><div class="friend-banner-head"><i>💜</i><span>Вместе с друзьями<br>сильнее!</span></div><div class="friend-faces" id="friendFaces"></div></div><div class="section-title">Мои друзья <span id="friendCount" style="float:right;color:#c7afc5">—</span></div><div class="card rows" id="friendsList"><div class="empty">Загружаем друзей…</div></div></section>
+<section class="page" id="rating"><h1 class="page-title">Рейтинг</h1><div class="toggle-tabs"><button class="active" data-rank="groups">Группы</button><button data-rank="friends">Друзья</button></div><div id="rankGroups"><select id="groupSelect" class="search"></select><div class="card podium" id="podium"><div class="empty">Загружаем рейтинг…</div></div><div class="card rows section" id="rankRest"></div></div><div id="rankFriends" hidden><div class="card notice">Рейтинг друзей появится на основе общего списка друзей.</div></div></section>
+<section class="page" id="wallet"><h1 class="page-title">Кошелёк</h1><div class="card money-hero"><div class="money-pile">🪙</div><div class="money-balance">🟡 <span id="walletCoins">—</span> FC</div><button class="primary" id="topup">▣ Пополнить баланс</button></div><div class="section-title section">История операций <span style="float:right;color:#bda9bd">Все ›</span></div><div class="card rows" id="transactions"><div class="empty">Загружаем историю…</div></div></section>
+<section class="page" id="achievements"><h1 class="page-title">Достижения</h1><div class="card achievement-summary"><div class="medal">🏅</div><div><div class="summary-count"><span id="achCount">—</span> / <span id="achTotal">—</span></div><small>Получено достижений</small><div class="progress"><i id="achProgress" style="width:0%"></i></div></div></div><div class="filters"><button class="active" data-filter="all">Все</button><button data-filter="activity">Активность</button><button data-filter="community">Сообщество</button><button data-filter="special">Особые</button></div><div class="card rows" id="achievementList"><div class="empty">Загружаем достижения…</div></div></section>
+<section class="page" id="settings"><h1 class="page-title">Настройки</h1><div class="card profile-card"><div class="profile-photo" id="profilePhoto">👤</div><div class="profile-info"><b id="profileName">Flame user</b><small>👑 Легенда Flame</small><small id="profileId">ID: —</small></div></div><div class="card rows section"><div class="row"><span>👤</span><div class="row-copy"><b>Мой профиль</b></div><span>›</span></div><div class="row"><span>🔔</span><div class="row-copy"><b>Уведомления</b></div><span>🟠</span></div><div class="row"><span>🌐</span><div class="row-copy"><b>Язык</b></div><span>🇷🇺 Русский ›</span></div><div class="row"><span>ⓘ</span><div class="row-copy"><b>О приложении</b></div><span>›</span></div></div><div class="section card coins-card"><div class="coins-art">🔥</div><div class="coins-copy"><b>Flame</b><small>Версия 1.0.0</small></div></div></section>
+</main></div>
+<nav class="nav"><button class="active" data-go="home"><i>⌂</i>Главная</button><button data-go="friends"><i>♧</i>Друзья</button><button data-go="rating"><i>🏆</i>Рейтинг</button><button data-go="wallet"><i>▣</i>Кошелёк</button><button data-go="achievements"><i>✿</i>Достижения</button></nav>
 <script>
-(()=> {
- const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id);
- const state={init:tg?.initData||"",me:null,groups:[],wallet:null,page:"home"};
- if(tg){tg.ready();tg.expand();tg.setHeaderColor?.("#100a09");tg.setBackgroundColor?.("#090607");}
- const fmt=n=>new Intl.NumberFormat("ru-RU").format(Number(n||0));
- const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- function toast(message){$("toast").textContent=message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3300);}
- async function api(path,opt={}) {
-   if(!state.init) throw Error("Открой Mini App через кнопку в Telegram, чтобы войти в Flame.");
-   const response=await fetch(path,{...opt,headers:{Authorization:"Bearer "+state.init,"Content-Type":"application/json",...(opt.headers||{})}});
-   const data=await response.json().catch(()=>({}));
-   if(!response.ok) throw Error(({401:"Сессия устарела. Закрой и снова открой Mini App.",402:"Недостаточно Flame Coins.",403:"Ты пока не участник этой группы.",409:"Серия изменилась. Обнови экран."})[response.status]||data.error||"Не удалось загрузить данные.");
-   return data;
- }
- function navigate(name){
-   state.page=name;
-   document.querySelectorAll(".page").forEach(el=>el.classList.toggle("active",el.id===name));
-   document.querySelectorAll(".nav button").forEach(el=>el.classList.toggle("active",el.dataset.page===name));
-   tg?.HapticFeedback?.selectionChanged();window.scrollTo({top:0,behavior:"smooth"});
-   if(name==="wallet")wallet();if(name==="friends")friends();if(name==="settings")settings();if(name==="achievements")achievements();if(name==="rating")leaderboard();
- }
- document.querySelectorAll("[data-page]").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.page)));
-
- function home(){
-   const groups=state.groups;
-   const bestGroup=groups.reduce((best,g)=>!best||Number(g.bestDays||0)>Number(best.bestDays||0)?g:best,null);
-   const best=bestGroup?Number(bestGroup.bestDays||0):0;
-   $("days").textContent=groups.length?fmt(best):"0";
-   $("duration").textContent=groups.length?"🔥 "+(bestGroup?.bestDuration||best+" дней"): "🔥 Твоя первая серия";
-   $("heroMsg").textContent=groups.length?(groups.some(g=>g.streakStatus==="ACTIVE")?"Твоя серия продолжается!":"Поддержи огонёк вместе с друзьями"):"Здесь начнётся твоя первая серия";
-   $("heroSub").textContent=bestGroup?.startedAt?"▦ Начата "+new Date(bestGroup.startedAt).toLocaleDateString("ru-RU",{day:"numeric",month:"short",year:"numeric"}):groups.length?groups.length+" групп подключено":"Добавь Flame в группу и напиши /join";
-   const host=$("activityGroups");
-   if(!groups.length){host.innerHTML='<div class="glass activity empty">🔥<br><b>Пока нет активных огоньков</b><br>Добавь Flame в групповой чат и напиши /join. Участие начнёт засчитываться со следующего дня.</div>';return;}
-   host.innerHTML=groups.map(g=>{
-     const required=Number(g.requiredTodayCount||0),active=Number(g.activeTodayCount||0),percent=required?Math.min(100,Math.round(active/required*100)):0;
-     const members=Array.isArray(g.membersPreview)?g.membersPreview:[];
-     const avatars=members.slice(0,5).map(m=>{
-       const initials=esc((m.firstName||"?").slice(0,1).toUpperCase());
-       const photo=m.telegramId?"https://t.me/i/userpic/320/"+encodeURIComponent(m.telegramId)+".jpg":"";
-       return '<span class="avatar">'+initials+(photo?'<img src="'+photo+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':"")+'</span>';
-     }).join("");
-     const more=Math.max(0,Number(g.participantCount||0)-members.length);
-     return '<div class="glass activity" style="margin-bottom:10px"><div class="activity-head"><div class="activity-name"><svg class="people-icon" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2m1-14a4 4 0 0 1 0 8m2 2a5 5 0 0 1 3 5" /></svg>'+esc(g.title||"Активность группы")+'</div><div class="today">Сегодня <i class="green-dot"></i></div></div><div class="activity-row"><div class="avatars">'+avatars+(more?'<span class="avatar-more">+'+fmt(more)+'</span>':"")+'</div><div class="activity-percent">'+percent+'%</div></div><div class="progress"><i style="width:'+percent+'%"></i></div><div class="activity-caption"><span>'+fmt(active)+' из '+fmt(required)+' отметились</span><span>'+fmt(g.participantCount)+' участников</span></div>'+(g.streakStatus==="BROKEN"&&g.restoreDays>0?'<button class="restore" data-restore="'+esc(g.telegramId)+'">Восстановить серию · '+fmt(g.restoreCost)+' FC</button>':"")+'</div>';
-   }).join("");
-   document.querySelectorAll("[data-restore]").forEach(button=>button.addEventListener("click",()=>restore(button.dataset.restore,button)));
- }
- async function restore(id,button){
-   try{
-     button.disabled=true;button.textContent="Считаем стоимость…";
-     const quote=await api("/api/groups/"+encodeURIComponent(id)+"/restore/quote");
-     if(!quote.canAfford){button.disabled=false;button.textContent="Не хватает "+fmt(quote.coinsRequired)+" FC";toast("Нужно "+fmt(quote.coinsRequired)+" FC, доступно "+fmt(quote.balance)+" FC.");return;}
-     if(!window.confirm("Восстановить серию "+quote.duration+"?\nСтоимость: "+fmt(quote.coinsRequired)+" FC.\nБаланс: "+fmt(quote.balance)+" FC.")){button.disabled=false;button.textContent="Восстановить серию · "+fmt(quote.coinsRequired)+" FC";return;}
-     await api("/api/groups/"+encodeURIComponent(id)+"/restore",{method:"POST",body:JSON.stringify({confirm:true,expectedDays:quote.restoredDays,expectedCost:quote.coinsRequired})});
-     toast("Огонёк восстановлен! 🔥");await load();
-   }catch(error){toast(error.message);button.disabled=false;button.textContent="Повторить восстановление";}
- }
- async function friends(){
-   const host=$("friendsList");host.innerHTML="";
-   if(!state.groups.length){host.innerHTML='<div class="item"><div class="item-copy">Сначала присоединись к огоньку в группе через /join.</div></div>';return;}
-   for(const group of state.groups){
-     const box=document.createElement("div");box.innerHTML='<div class="item"><div class="item-copy"><strong>'+esc(group.title||"Групповой огонёк")+'</strong><small>'+fmt(group.participantCount)+' участников</small></div></div><div class="notice">Загружаем участников…</div>';host.append(box);
-     try{
-       const data=await api("/api/groups/"+encodeURIComponent(group.telegramId)+"/members");
-       box.innerHTML='<div class="item"><div class="item-copy"><strong>'+esc(group.title||"Групповой огонёк")+'</strong></div></div>'+(data.members||[]).map(member=>{
-         const photo="https://t.me/i/userpic/320/"+encodeURIComponent(member.telegramId)+".jpg";
-         return '<div class="item"><span class="avatar">'+esc((member.firstName||"?").slice(0,1).toUpperCase())+'<img src="'+photo+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span><div class="item-copy"><strong>'+esc([member.firstName,member.lastName].filter(Boolean).join(" "))+'</strong><small>'+(member.activeToday?"Сегодня уже отметился":"Пока не отметился сегодня")+'</small></div>'+(member.activeToday?"🔥":"·")+'</div>';
-       }).join("");
-     }catch(error){box.innerHTML+='<div class="notice">'+esc(error.message)+'</div>';}
-   }
- }
- async function wallet(){
-   try{
-     const data=state.wallet||await api("/api/wallet");state.wallet=data;
-     $("walletBalance").textContent=fmt(data.balance);
-     const reasons={streak_restore:"Восстановление серии",group_daily_streak_reward:"Награда за активность группы"};
-     $("transactions").innerHTML=(data.transactions||[]).length?data.transactions.map(tx=>'<div class="item"><div class="item-icon">🪙</div><div class="item-copy"><strong>'+esc(reasons[tx.reason]||String(tx.reason||"Операция").replaceAll("_"," "))+'</strong><small>'+esc(new Date(tx.createdAt).toLocaleString("ru-RU"))+' · баланс '+fmt(tx.balanceAfter)+' FC</small></div><span class="delta '+(tx.delta>0?"positive":"")+'">'+(tx.delta>0?"+":"")+fmt(tx.delta)+'</span></div>').join(""):'<div class="item"><div class="item-copy">Пока операций нет.</div></div>';
-   }catch(error){$("transactions").textContent=error.message;}
- }
- async function achievements(){
-   const host=$("achievementsList");
-   try{
-     const data=await api("/api/achievements");
-     $("achievementSummary").innerHTML="<b>"+fmt(data.activeDays)+" дней активности</b> · "+fmt(data.groupCount)+" групп";
-     const icons={first_activity:"🔥",week_activity:"📅",month_activity:"🌟",hundred_days:"💎",team_player:"👥"};
-     host.innerHTML=(data.achievements||[]).map(a=>{
-       const percent=Math.min(100,Math.round(a.progress/a.target*100));
-       return '<div class="item"><div class="item-icon">'+(icons[a.code]||"🏅")+'</div><div class="item-copy"><strong>'+esc(a.title)+(a.unlocked?' <span style="color:#5bd69a">✓</span>':"")+'</strong><small>'+esc(a.description)+'</small><div class="progress"><i style="width:'+percent+'%"></i></div><small>'+fmt(a.progress)+' / '+fmt(a.target)+'</small></div></div>';
-     }).join("");
-   }catch(error){$("achievementSummary").textContent=error.message;host.textContent="Не удалось загрузить достижения.";}
- }
- async function leaderboard(){
-   const select=$("leaderboardGroup"),host=$("leaderboardList");
-   if(!state.groups.length){select.innerHTML="";host.innerHTML='<div class="glass notice">Сначала присоединись к групповому огоньку через /join.</div>';return;}
-   select.innerHTML=state.groups.map(g=>'<option value="'+esc(g.telegramId)+'">'+esc(g.title||"Групповой огонёк")+'</option>').join("");
-   const render=async()=>{
-     host.innerHTML='<div class="glass notice">Загружаем рейтинг…</div>';
-     try{
-       const data=await api("/api/groups/"+encodeURIComponent(select.value)+"/leaderboard"),entries=data.entries||[],top=entries.slice(0,3),rest=entries.slice(3);
-       const ordered=[top[1],top[0],top[2]];
-       const podium=ordered.map(entry=>{
-         if(!entry)return '<div class="podium-place"></div>';
-         const place=entry.rank===1?"first":entry.rank===2?"second":"third",name=esc([entry.firstName,entry.lastName].filter(Boolean).join(" ")||"Участник"),photo="https://t.me/i/userpic/320/"+encodeURIComponent(entry.telegramId)+".jpg";
-         return '<div class="podium-place '+place+'"><div class="podium-avatar">'+esc((entry.firstName||"?").slice(0,1).toUpperCase())+'<img src="'+photo+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></div><div class="podium-name">'+name+'</div><div class="podium-score">🔥 '+fmt(entry.activeDays)+'</div><div class="podium-bar">'+entry.rank+'</div></div>';
-       }).join("");
-       const restHtml=rest.length?'<div class="glass podium-rest"><div class="item"><div class="item-copy"><strong>Остальные участники</strong></div></div>'+rest.map(entry=>'<div class="item"><div class="item-icon">#'+entry.rank+'</div><div class="item-copy"><strong>'+esc([entry.firstName,entry.lastName].filter(Boolean).join(" ")||"Участник")+'</strong><small>'+fmt(entry.activeDays)+' активных дней · '+(entry.activeToday?"сегодня отметился":"сегодня без отметки")+'</small></div></div>').join("")+'</div>':"";
-       host.innerHTML=entries.length?'<div class="glass podium-wrap"><div class="podium-title">🏆 Самые активные в группе</div><div class="podium">'+podium+'</div></div>'+restHtml:'<div class="glass notice">Пока нет участников в рейтинге.</div>';
-     }catch(error){host.innerHTML='<div class="glass notice">'+esc(error.message)+'</div>';}
-   };
-   select.onchange=render;await render();
- }
- async function settings(){
-   const member=state.me||{};
-   $("profile").innerHTML='<div class="item"><div class="item-icon">👤</div><div class="item-copy"><strong>'+esc([member.firstName,member.lastName].filter(Boolean).join(" ")||"Пользователь Telegram")+'</strong><small>'+(member.username?"@"+esc(member.username):"Профиль Telegram")+'</small></div></div><div class="item"><div class="item-icon">🆔</div><div class="item-copy"><strong>Telegram ID</strong><small>'+esc(member.telegramId||"—")+'</small></div></div><div class="item"><div class="item-icon">🌍</div><div class="item-copy"><strong>Часовые пояса</strong><small>'+esc([...new Set(state.groups.map(g=>g.timezone))].join(", ")||"Пока нет групп")+'</small></div></div>';
- }
- async function load(){
-   if(!state.init){
-     $("connection").textContent="Открой в Telegram";
-     $("activityGroups").innerHTML='<div class="glass activity empty">📲<br><b>Открой Flame через Telegram</b><br>Запусти Mini App кнопкой в боте, чтобы загрузить профиль, серии и баланс.</div>';
-     return;
-   }
-   try{
-     const [me,groups,walletData]=await Promise.all([api("/api/me"),api("/api/groups"),api("/api/wallet")]);
-     state.me=me;state.groups=groups.groups||[];state.wallet=walletData;
-     $("connection").textContent="В сети";$("topCoins").textContent=fmt(walletData.balance);$("balance").textContent=fmt(walletData.balance);
-     home();
-     await Promise.all(state.groups.map(async group=>{
-       try {
-         const members=await api("/api/groups/"+encodeURIComponent(group.telegramId)+"/members");
-         group.membersPreview=(members.members||[]).slice(0,5);
-       } catch (_) { group.membersPreview=[]; }
-     }));
-     home();
-     if(state.page==="wallet")wallet();if(state.page==="friends")friends();if(state.page==="settings")settings();if(state.page==="achievements")achievements();if(state.page==="rating")leaderboard();
-   }catch(error){$("connection").textContent="Нет связи";toast(error.message);}
- }
- load();
- document.addEventListener("visibilitychange",()=>{if(!document.hidden)load();});
-})();
-</script>
-</body>
-</html>
+(()=>{const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id),s={init:tg?.initData||"",me:null,groups:[],wallet:null,ach:[]};if(tg){tg.ready();tg.expand();tg.setHeaderColor?.("#100812");tg.setBackgroundColor?.("#090509")}
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),num=v=>new Intl.NumberFormat("ru-RU").format(Number(v||0));
+async function api(path,opts={}){if(!s.init)throw Error("Открой Mini App через Telegram.");const r=await fetch(path,{...opts,headers:{Authorization:"Bearer "+s.init,"Content-Type":"application/json",...(opts.headers||{})}}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Ошибка загрузки");return d}
+function go(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll(".nav [data-go]").forEach(b=>b.classList.toggle("active",b.dataset.go===id));window.scrollTo({top:0,behavior:"smooth"});if(id==="friends")friends();if(id==="wallet")wallet();if(id==="rating")rating();if(id==="achievements")achievements();if(id==="settings")settings()}
+document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.go)));
+function avatar(m,cls="avatar"){let n=esc((m.firstName||m.name||"?").slice(0,1).toUpperCase()),url=m.telegramId?"https://t.me/i/userpic/320/"+encodeURIComponent(m.telegramId)+".jpg":"";return '<span class="'+cls+'">'+n+(url?'<img src="'+url+'" alt="" onerror="this.remove()">':"")+"</span>"}
+function renderHome(){let g=s.groups.reduce((a,x)=>!a||Number(x.bestDays||0)>Number(a.bestDays||0)?x:a,null),days=Number(g?.bestDays||0);$("streakDays").textContent=num(days);$("recordDays").textContent=num(Number(g?.recordDays||days));$("startDate").textContent=g?.startedAt?"▣ С "+new Date(g.startedAt).toLocaleDateString("ru-RU"):"▣ Серия появится после первой активности";
+let h=$("homeActivity");if(!s.groups.length){h.innerHTML='<div class="empty">Добавь Flame в группу и напиши /join — здесь появится активность.</div>';return}
+h.innerHTML=s.groups.map(x=>{let total=Number(x.requiredTodayCount||0),active=Number(x.activeTodayCount||0),pct=total?Math.round(active/total*100):0,m=x.membersPreview||[];return '<div class="activity-top"><strong>👥 '+esc(x.title||"Группа")+'</strong><span>'+num(active)+' / '+num(total)+'</span></div><div class="activity-line"><div class="avatar-row">'+m.slice(0,5).map(v=>avatar(v)).join("")+(Number(x.participantCount||0)>5?'<span class="more">+'+(x.participantCount-5)+'</span>':"")+'</div><b class="percent">'+pct+'%</b></div><div class="progress"><i style="width:'+pct+'%"></i></div><div class="subline"><span>Активность сегодня</span><span>'+num(x.participantCount)+' участников</span></div>'}).join('<div class="spacer"></div>')}
+async function friends(){try{let all=[];for(let g of s.groups){let d=await api("/api/groups/"+encodeURIComponent(g.telegramId)+"/members");all.push(...(d.members||[]))}let map=new Map(all.map(m=>[m.telegramId,m]));all=[...map.values()];$("friendCount").textContent=all.length;$("friendFaces").innerHTML=all.slice(0,10).map(m=>avatar(m)).join("")+(all.length>10?'<span class="more">+'+(all.length-10)+'</span>':"");$("friendsList").innerHTML=all.length?all.map(m=>'<div class="row">'+avatar(m)+'<div class="row-copy"><b>'+esc([m.firstName,m.lastName].filter(Boolean).join(" ")||"Участник")+'</b><small>'+(m.activeToday?"Сегодня активен":"Ещё не отметился сегодня")+'</small></div><span class="row-meta">🔥</span></div>').join(""):'<div class="empty">Пока нет участников. Добавь Flame в группу.</div>'}catch(e){$("friendsList").innerHTML='<div class="empty">'+esc(e.message)+'</div>'}}
+async function wallet(){try{let d=s.wallet||await api("/api/wallet");s.wallet=d;$("walletCoins").textContent=num(d.balance);$("transactions").innerHTML=(d.transactions||[]).length?d.transactions.map(t=>'<div class="row"><span style="font-size:20px">'+(t.delta>=0?"🟢":"🔴")+'</span><div class="row-copy"><b>'+(t.delta>=0?"+":"")+num(t.delta)+' FC</b><small>'+esc(String(t.reason||"Операция").replaceAll("_"," "))+' · '+new Date(t.createdAt).toLocaleString("ru-RU")+'</small></div><span class="row-meta">'+(t.delta>=0?"+":"")+num(t.delta)+'</span></div>').join(""):'<div class="empty">История операций пока пуста.</div>'}catch(e){$("transactions").innerHTML='<div class="empty">'+esc(e.message)+'</div>'}}
+async function rating(){if(!s.groups.length){$("podium").innerHTML='<div class="empty">Нет групп для рейтинга. Добавь бота и напиши /join.</div>';return}let sel=$("groupSelect");sel.innerHTML=s.groups.map(g=>'<option value="'+esc(g.telegramId)+'">'+esc(g.title||"Группа")+'</option>').join("");async function load(){try{let d=await api("/api/groups/"+encodeURIComponent(sel.value)+"/leaderboard"),a=d.entries||[],top=a.slice(0,3),rest=a.slice(3),ordered=[top[1],top[0],top[2]];$("podium").innerHTML=ordered.map((m,i)=>{if(!m)return '<div></div>';let cl=m.rank===1?"first":m.rank===2?"second":"third";return '<div class="podium-person '+cl+'"><div class="crown">'+(m.rank===1?"👑":m.rank===2?"🥈":"🥉")+'</div>'+avatar(m)+'<div class="podium-name">'+esc(m.firstName||"Участник")+'</div><div class="podium-days">'+num(m.activeDays)+' дн.</div><div class="podium-base">'+m.rank+'</div></div>'}).join("");$("rankRest").innerHTML=rest.map(m=>'<div class="row"><b style="width:18px">'+m.rank+'</b>'+avatar(m)+'<div class="row-copy"><b>'+esc(m.firstName||"Участник")+'</b></div><span class="row-meta">🔥 '+num(m.activeDays)+' дн.</span></div>').join("")||'<div class="empty">Остальные участники появятся ниже подиума.</div>'}catch(e){$("podium").innerHTML='<div class="empty">'+esc(e.message)+'</div>'}}sel.onchange=load;await load()}
+async function achievements(){try{let d=await api("/api/achievements"),a=d.achievements||[],done=a.filter(x=>x.unlocked).length;$("achCount").textContent=done;$("achTotal").textContent=a.length;$("achProgress").style.width=(a.length?done/a.length*100:0)+"%";$("achievementList").innerHTML=a.map(x=>'<div class="row"><span style="font-size:26px">'+(x.unlocked?"🏅":"🔒")+'</span><div class="row-copy"><b>'+esc(x.title)+'</b><small>'+esc(x.description)+' · '+num(x.progress)+'/'+num(x.target)+'</small><div class="progress"><i style="width:'+(x.target?Math.min(100,x.progress/x.target*100):0)+'%"></i></div></div><span>'+(x.unlocked?"✅":"🔒")+'</span></div>').join("")||'<div class="empty">Достижения появятся после активности.</div>'}catch(e){$("achievementList").innerHTML='<div class="empty">'+esc(e.message)+'</div>'}}
+function settings(){let m=s.me||{};$("profileName").textContent=[m.firstName,m.lastName].filter(Boolean).join(" ")||"Пользователь Flame";$("profileId").textContent="ID: "+(m.telegramId||"—");if(m.telegramId){let img=document.createElement("img");img.src="https://t.me/i/userpic/320/"+m.telegramId+".jpg";img.onerror=()=>img.remove();$("profilePhoto").replaceChildren(img)}}
+document.querySelectorAll("[data-rank]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-rank]").forEach(x=>x.classList.toggle("active",x===b));$("rankGroups").hidden=b.dataset.rank!=="groups";$("rankFriends").hidden=b.dataset.rank!=="friends"});
+document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-filter]").forEach(x=>x.classList.toggle("active",x===b))});
+$("friendSearch").addEventListener("input",()=>{let q=$("friendSearch").value.toLowerCase();$("friendsList").querySelectorAll(".row").forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q))});
+$("topup").onclick=()=>alert("Пополнение будет доступно после подключения платёжного способа.");
+async function load(){if(!s.init){$("connection").textContent="Открой через Telegram";$("homeActivity").innerHTML='<div class="empty">Открой Mini App кнопкой в Telegram, чтобы увидеть свои данные.</div>';return}try{let [me,groups,w]=await Promise.all([api("/api/me"),api("/api/groups"),api("/api/wallet")]);s.me=me;s.groups=groups.groups||[];s.wallet=w;$("connection").textContent="●";$("homeCoins").textContent=num(w.balance);renderHome();await Promise.all(s.groups.map(async g=>{try{let d=await api("/api/groups/"+encodeURIComponent(g.telegramId)+"/members");g.membersPreview=d.members||[]}catch{g.membersPreview=[]}}));renderHome()}catch(e){$("connection").textContent="Нет связи";$("homeActivity").innerHTML='<div class="empty">'+esc(e.message)+'</div>'}}
+load();document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()})})();
+</script></body></html>
