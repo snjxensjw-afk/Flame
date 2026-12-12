@@ -16,7 +16,7 @@ if missing_ids:
     raise SystemExit("Missing Mini App elements: " + ", ".join(missing_ids))
 if "initDataUnsafe" in html:
     raise SystemExit("Mini App must not use initDataUnsafe as an authentication source")
-for endpoint in ["/api/me", "/api/groups", "/api/wallet", "/restore/quote", "/members"]:
+for endpoint in ["/api/me", "/api/groups", "/api/wallet", "/api/achievements", "/leaderboard", "/restore/quote", "/members"]:
     if endpoint not in html:
         raise SystemExit("Missing expected API integration: " + endpoint)
 with tempfile.TemporaryDirectory() as tmp:
