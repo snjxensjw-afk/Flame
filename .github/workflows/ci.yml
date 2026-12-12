@@ -48,7 +48,7 @@ jobs:
         run: cmake --build build --parallel 2
       - name: Apply database migrations twice
         run: |
-          for migration in migrations/00{1,2,3,4,5,6,7,8}_*.sql; do
+          for migration in migrations/00{1,2,3,4,5,6,7,8,9}_*.sql; do
             psql -v ON_ERROR_STOP=1 -f "$migration"
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
