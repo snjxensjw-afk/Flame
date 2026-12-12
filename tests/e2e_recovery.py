@@ -79,6 +79,14 @@ def main():
         wait_until(ready, "backend readiness")
         assert http_get("/health")[0] == 200
         assert http_get("/ready")[0] == 200
+        app_status, app_headers = http_get("/app")
+        assert app_status == 200
+        assert "text/html" in app_headers.get("Content-Type", "")
+        assert "frame-ancestors https://web.telegram.org" in app_headers.get("Content-Security-Policy", "")
+        with urllib.request.urlopen(BASE_URL + "/app", timeout=5) as app_response:
+            app_html = app_response.read().decode("utf-8")
+        assert "ТВОЙ ГЛАВНЫЙ ОГОНЁК" in app_html
+        assert 'id="groups"' in app_html and 'id="walletBalance"' in app_html
         _, allowed_headers = http_get("/health", "https://mini.example")
         assert allowed_headers.get("Access-Control-Allow-Origin") == "https://mini.example"
         _, blocked_headers = http_get("/health", "https://attacker.example")
