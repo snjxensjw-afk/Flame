@@ -155,7 +155,8 @@ static void db_migrate() {
         {5, "migrations/005_support_update_idempotency.sql"},
         {6, "migrations/006_streak_restore_and_wallet_safety.sql"},
         {7, "migrations/007_support_outbox_and_replies.sql"},
-        {8, "migrations/008_support_delivery_reliability.sql"}
+        {8, "migrations/008_support_delivery_reliability.sql"},
+        {9, "migrations/009_persistent_achievements.sql"}
     };
     for (const auto& [version, path] : migrations) {
         auto applied=tx.exec_params("SELECT 1 FROM flame_schema_migrations WHERE version=$1",version);
@@ -217,6 +218,19 @@ static json main_keyboard() {
         rows.push_back(json::array({json{{"text","🔒 Конфиденциальность"},{"url",api+"/legal/privacy"}}}));
     }
     return json{{"inline_keyboard",rows}};
+}
+static void configure_menu_button() {
+    auto webapp=env("WEBAPP_URL");
+    if(webapp.empty()) {
+        const auto api=public_api_url();
+        if(!api.empty()) webapp=api+"/app";
+    }
+    if(webapp.empty()) return;
+    const auto result=telegram_call("setChatMenuButton",{
+        {"menu_button",{{"type","web_app"},{"text","🔥 Flame"},{"web_app",{{"url",webapp}}}}}
+    });
+    if(!result.value("ok",false))
+        std::cerr<<"Telegram setChatMenuButton failed: "<<result.dump()<<std::endl;
 }
 static void upsert_user(pqxx::work& tx, const json& from) {
     const auto id=std::to_string(from.at("id").get<long long>());
@@ -843,11 +857,12 @@ static http::response<http::string_body> route(const http::request<http::string_
             pqxx::connection c(db_url()); pqxx::work tx(c);
             json from=tg; upsert_user(tx,from);
             const auto row=tx.exec_params1(
-                "SELECT COUNT(DISTINCT a.day_key) AS active_days,COUNT(DISTINCT m.chat_id) AS group_count "
-                "FROM flame_users u LEFT JOIN flame_members m ON m.user_id=u.id AND m.eligible=TRUE "
-                "LEFT JOIN flame_daily_activity a ON a.chat_id=m.chat_id AND a.user_id=u.id "
-                "AND a.day_key>=m.eligible_from_day WHERE u.telegram_id=$1 GROUP BY u.id",
+                "SELECT u.id,COUNT(DISTINCT a.day_key) AS active_days,COUNT(DISTINCT m.chat_id) AS group_count "
+                "FROM flame_users u LEFT JOIN flame_members m ON m.user_id=u.id "
+                "LEFT JOIN flame_daily_activity a ON a.user_id=u.id "
+                "WHERE u.telegram_id=$1 GROUP BY u.id",
                 tg["id"].get<long long>());
+            const auto user_id=row["id"].as<long long>();
             const auto days=row["active_days"].as<long long>();
             const auto groups=row["group_count"].as<long long>();
             const std::vector<std::tuple<std::string,std::string,std::string,long long>> definitions={
@@ -859,11 +874,26 @@ static http::response<http::string_body> route(const http::request<http::string_
             };
             json items=json::array();
             for(const auto& item:definitions) {
-                const auto progress=std::get<0>(item)=="team_player"?groups:days;
+                const auto code=std::get<0>(item);
+                const auto progress=code=="team_player"?groups:days;
                 const auto target=std::get<3>(item);
-                items.push_back({{"code",std::get<0>(item)},{"title",std::get<1>(item)},
-                    {"description",std::get<2>(item)},{"progress",std::min(progress,target)},
-                    {"target",target},{"unlocked",progress>=target}});
+                if(progress>=target) {
+                    tx.exec_params(
+                        "INSERT INTO flame_user_achievements(user_id,code,progress_at_unlock) "
+                        "VALUES($1,$2,$3) ON CONFLICT(user_id,code) DO NOTHING",
+                        user_id,code,progress);
+                }
+                const auto saved=tx.exec_params(
+                    "SELECT to_char(unlocked_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS unlocked_at "
+                    "FROM flame_user_achievements WHERE user_id=$1 AND code=$2",
+                    user_id,code);
+                const bool unlocked=!saved.empty();
+                json achievement={{"code",code},{"title",std::get<1>(item)},
+                    {"description",std::get<2>(item)},
+                    {"progress",unlocked?target:std::min(progress,target)},
+                    {"target",target},{"unlocked",unlocked}};
+                if(unlocked) achievement["unlockedAt"]=saved[0]["unlocked_at"].as<std::string>();
+                items.push_back(std::move(achievement));
             }
             tx.commit();
             return response(http::status::ok,json{{"activeDays",days},{"groupCount",groups},{"achievements",items}}.dump());
@@ -898,7 +928,7 @@ static http::response<http::string_body> route(const http::request<http::string_
                 "AND requester.user_id=(SELECT id FROM flame_users WHERE telegram_id=$2) "
                 "JOIN flame_members m ON m.chat_id=ch.id AND m.eligible=TRUE "
                 "JOIN flame_users u ON u.id=m.user_id "
-                "LEFT JOIN flame_daily_activity a ON a.chat_id=ch.id AND a.user_id=u.id AND a.day_key>=m.eligible_from_day "
+                "LEFT JOIN flame_daily_activity a ON a.chat_id=ch.id AND a.user_id=u.id "
                 "WHERE ch.telegram_id=$1 GROUP BY u.id ORDER BY active_days DESC,active_today DESC,u.first_name LIMIT 50",
                 group_telegram_id,tg["id"].get<long long>());
             if(rows.empty()) {
@@ -1023,6 +1053,7 @@ int main() {
         support_outbox_poll_seconds();
         support_outbox_retry_seconds();
         db_migrate();
+        if(!env("BOT_TOKEN").empty()) configure_menu_button();
         if(!env("BOT_TOKEN").empty() && !public_api_url().empty() && !env("TELEGRAM_WEBHOOK_SECRET").empty()) {
             auto hook=telegram_call("setWebhook",{{"url",public_api_url()+"/telegram/webhook"},{"secret_token",env("TELEGRAM_WEBHOOK_SECRET")},{"allowed_updates",json::array({"message","callback_query"})}});
             std::cout<<"Telegram webhook setup: "<<hook.dump()<<std::endl;
