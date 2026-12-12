@@ -231,6 +231,17 @@ static void configure_menu_button() {
     });
     if(!result.value("ok",false))
         std::cerr<<"Telegram setChatMenuButton failed: "<<result.dump()<<std::endl;
+    const auto commands=telegram_call("setMyCommands",{
+        {"commands",json::array({
+            json{{"command","start"},{"description","Открыть Flame"}},
+            json{{"command","help"},{"description","Помощь"}},
+            json{{"command","join"},{"description","Присоединиться к огоньку"}},
+            json{{"command","leave"},{"description","Выйти из огонька"}},
+            json{{"command","status"},{"description","Показать серию"}}
+        })}
+    });
+    if(!commands.value("ok",false))
+        std::cerr<<"Telegram setMyCommands failed: "<<commands.dump()<<std::endl;
 }
 static void upsert_user(pqxx::work& tx, const json& from) {
     const auto id=std::to_string(from.at("id").get<long long>());
@@ -967,7 +978,8 @@ static http::response<http::string_body> route(const http::request<http::string_
                 "JOIN flame_members m ON m.chat_id=ch.id AND m.eligible=TRUE "
                 "JOIN flame_users u ON u.id=m.user_id "
                 "LEFT JOIN flame_daily_activity a ON a.chat_id=ch.id AND a.user_id=u.id "
-                "WHERE ch.telegram_id=$1 GROUP BY u.id ORDER BY active_days DESC,active_today DESC,u.first_name LIMIT 50",
+                "WHERE ch.telegram_id=$1 GROUP BY u.id "
+                "ORDER BY active_days DESC,active_today DESC,u.first_name,u.last_name NULLS FIRST,u.telegram_id",
                 group_telegram_id,tg["id"].get<long long>());
             if(rows.empty()) {
                 const auto exists=tx.exec_params("SELECT 1 FROM flame_chats WHERE telegram_id=$1",group_telegram_id);
