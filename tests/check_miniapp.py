@@ -19,6 +19,7 @@ if "initDataUnsafe" in html:
 required_artwork = [
     "coinFace", "coinEdge", "Стопка золотых Flame Coins",
     "podium-rank", "achievementIcon", "settings-icon", "transaction-mark",
+    "photoUrl", "referrerpolicy=\"no-referrer\"",
 ]
 missing_artwork = [asset for asset in required_artwork if asset not in html]
 if missing_artwork:
