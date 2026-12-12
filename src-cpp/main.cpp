@@ -833,6 +833,94 @@ static http::response<http::string_body> route(const http::request<http::string_
         }
     }
 
+    if(path=="/api/achievements" && req.method()==http::verb::get) {
+        auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size());
+        const std::string prefix="Bearer "; json tg;
+        if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg))
+            return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        try {
+            pqxx::connection c(db_url()); pqxx::read_transaction tx(c);
+            const auto row=tx.exec_params1(
+                "SELECT COUNT(DISTINCT a.day_key) AS active_days,COUNT(DISTINCT m.chat_id) AS group_count "
+                "FROM flame_users u LEFT JOIN flame_members m ON m.user_id=u.id AND m.eligible=TRUE "
+                "LEFT JOIN flame_daily_activity a ON a.chat_id=m.chat_id AND a.user_id=u.id "
+                "AND a.day_key>=m.eligible_from_day WHERE u.telegram_id=$1 GROUP BY u.id",
+                tg["id"].get<long long>());
+            const auto days=row["active_days"].as<long long>();
+            const auto groups=row["group_count"].as<long long>();
+            const std::vector<std::tuple<std::string,std::string,std::string,long long>> definitions={
+                {"first_activity","Первая отметка","Отметься в любом групповом огоньке",1},
+                {"week_activity","Неделя активности","Будь активен в 7 разных днях",7},
+                {"month_activity","Месяц активности","Набери активность в 30 разных днях",30},
+                {"hundred_days","100 дней","Набери активность в 100 разных днях",100},
+                {"team_player","Командный игрок","Присоединись к двум группам",2}
+            };
+            json items=json::array();
+            for(const auto& item:definitions) {
+                const auto progress=std::get<0>(item)=="team_player"?groups:days;
+                const auto target=std::get<3>(item);
+                items.push_back({{"code",std::get<0>(item)},{"title",std::get<1>(item)},
+                    {"description",std::get<2>(item)},{"progress",std::min(progress,target)},
+                    {"target",target},{"unlocked",progress>=target}});
+            }
+            return response(http::status::ok,json{{"activeDays",days},{"groupCount",groups},{"achievements",items}}.dump());
+        } catch(const std::exception& e) {
+            std::cerr<<"Achievements API error: "<<e.what()<<std::endl;
+            return response(http::status::internal_server_error,R"({"error":"achievements_error"})");
+        }
+    }
+
+    if(path.rfind("/api/groups/",0)==0 &&
+       path.size()>std::string("/api/groups/").size()+std::string("/leaderboard").size() &&
+       path.substr(path.size()-std::string("/leaderboard").size())=="/leaderboard" &&
+       req.method()==http::verb::get) {
+        auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size());
+        const std::string prefix="Bearer "; json tg;
+        if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg))
+            return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        const auto suffix=std::string("/leaderboard");
+        const auto id=path.substr(std::string("/api/groups/").size(),path.size()-std::string("/api/groups/").size()-suffix.size());
+        long long group_telegram_id=0;
+        const auto parsed=std::from_chars(id.data(),id.data()+id.size(),group_telegram_id);
+        if(id.empty() || parsed.ec!=std::errc{} || parsed.ptr!=id.data()+id.size())
+            return response(http::status::bad_request,R"({"error":"invalid_group_id"})");
+        try {
+            pqxx::connection c(db_url()); pqxx::read_transaction tx(c);
+            const auto rows=tx.exec_params(
+                "SELECT u.telegram_id::text,u.first_name,u.last_name,u.username,"
+                "COUNT(DISTINCT a.day_key) AS active_days,"
+                "BOOL_OR(COALESCE(a.day_key=(NOW() AT TIME ZONE ch.timezone)::date,FALSE)) AS active_today "
+                "FROM flame_chats ch "
+                "JOIN flame_members requester ON requester.chat_id=ch.id AND requester.eligible=TRUE "
+                "AND requester.user_id=(SELECT id FROM flame_users WHERE telegram_id=$2) "
+                "JOIN flame_members m ON m.chat_id=ch.id AND m.eligible=TRUE "
+                "JOIN flame_users u ON u.id=m.user_id "
+                "LEFT JOIN flame_daily_activity a ON a.chat_id=ch.id AND a.user_id=u.id AND a.day_key>=m.eligible_from_day "
+                "WHERE ch.telegram_id=$1 GROUP BY u.id ORDER BY active_days DESC,active_today DESC,u.first_name LIMIT 50",
+                group_telegram_id,tg["id"].get<long long>());
+            if(rows.empty()) {
+                const auto exists=tx.exec_params("SELECT 1 FROM flame_chats WHERE telegram_id=$1",group_telegram_id);
+                if(exists.empty()) return response(http::status::not_found,R"({"error":"group_not_found"})");
+                return response(http::status::forbidden,R"({"error":"not_a_group_member"})");
+            }
+            json entries=json::array(); long long rank=0;
+            for(const auto& row:rows) {
+                ++rank;
+                json entry={{"rank",rank},{"telegramId",row["telegram_id"].as<std::string>()},
+                    {"firstName",row["first_name"].as<std::string>()},
+                    {"activeDays",row["active_days"].as<long long>()},
+                    {"activeToday",row["active_today"].as<bool>()}};
+                if(!row["last_name"].is_null()) entry["lastName"]=row["last_name"].as<std::string>();
+                if(!row["username"].is_null()) entry["username"]=row["username"].as<std::string>();
+                entries.push_back(std::move(entry));
+            }
+            return response(http::status::ok,json{{"groupTelegramId",std::to_string(group_telegram_id)},{"entries",entries}}.dump());
+        } catch(const std::exception& e) {
+            std::cerr<<"Leaderboard API error: "<<e.what()<<std::endl;
+            return response(http::status::internal_server_error,R"({"error":"leaderboard_error"})");
+        }
+    }
+
     if(path=="/api/wallet" && req.method()==http::verb::get) {
         auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size());
         const std::string prefix="Bearer "; json tg;
