@@ -1030,6 +1030,44 @@ static http::response<http::string_body> route(const http::request<http::string_
         }
     }
 
+    if(path=="/api/friends/leaderboard" && req.method()==http::verb::get) {
+        auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size());
+        const std::string prefix="Bearer "; json tg;
+        if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg))
+            return response(http::status::unauthorized,R"({"error":"unauthorized"})");
+        try {
+            pqxx::connection c(db_url()); pqxx::read_transaction tx(c);
+            const auto rows=tx.exec_params(
+                "SELECT u.telegram_id::text,u.first_name,u.last_name,u.username,"
+                "COUNT(DISTINCT a.day_key) AS active_days,"
+                "BOOL_OR(COALESCE(a.day_key=(NOW() AT TIME ZONE ch.timezone)::date,FALSE)) AS active_today "
+                "FROM flame_users me "
+                "JOIN flame_members mine ON mine.user_id=me.id AND mine.eligible=TRUE "
+                "JOIN flame_chats ch ON ch.id=mine.chat_id "
+                "JOIN flame_members m ON m.chat_id=ch.id AND m.eligible=TRUE AND m.user_id<>me.id "
+                "JOIN flame_users u ON u.id=m.user_id "
+                "LEFT JOIN flame_daily_activity a ON a.chat_id=ch.id AND a.user_id=u.id "
+                "WHERE me.telegram_id=$1 GROUP BY u.id "
+                "ORDER BY active_days DESC,active_today DESC,u.first_name,u.last_name NULLS FIRST,u.telegram_id",
+                tg["id"].get<long long>());
+            json entries=json::array(); long long rank=0;
+            for(const auto& row:rows) {
+                ++rank;
+                json entry={{"rank",rank},{"telegramId",row["telegram_id"].as<std::string>()},
+                    {"firstName",row["first_name"].as<std::string>()},
+                    {"activeDays",row["active_days"].as<long long>()},
+                    {"activeToday",row["active_today"].as<bool>()}};
+                if(!row["last_name"].is_null()) entry["lastName"]=row["last_name"].as<std::string>();
+                if(!row["username"].is_null()) entry["username"]=row["username"].as<std::string>();
+                entries.push_back(std::move(entry));
+            }
+            return response(http::status::ok,json{{"entries",entries}}.dump());
+        } catch(const std::exception& e) {
+            std::cerr<<"Friends leaderboard API error: "<<e.what()<<std::endl;
+            return response(http::status::internal_server_error,R"({"error":"friends_leaderboard_error"})");
+        }
+    }
+
     if(path=="/api/wallet" && req.method()==http::verb::get) {
         auto auth_view=req[http::field::authorization]; std::string auth(auth_view.data(),auth_view.size());
         const std::string prefix="Bearer "; json tg;
