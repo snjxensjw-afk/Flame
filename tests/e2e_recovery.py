@@ -85,13 +85,13 @@ def main():
         assert "frame-ancestors https://web.telegram.org" in app_headers.get("Content-Security-Policy", "")
         with urllib.request.urlopen(BASE_URL + "/app", timeout=5) as app_response:
             app_html = app_response.read().decode("utf-8")
-        assert "ТВОЙ ГЛАВНЫЙ ОГОНЁК" in app_html
+        assert "ЛУЧШАЯ СЕРИЯ СРЕДИ ТВОИХ ГРУПП" in app_html
         assert 'id="groups"' in app_html and 'id="walletBalance"' in app_html
         _, allowed_headers = http_get("/health", "https://mini.example")
         assert allowed_headers.get("Access-Control-Allow-Origin") == "https://mini.example"
         _, blocked_headers = http_get("/health", "https://attacker.example")
         assert blocked_headers.get("Access-Control-Allow-Origin") is None
-        assert sql("SELECT version FROM flame_schema_migrations WHERE version=8") == "8"
+        assert sql("SELECT version FROM flame_schema_migrations WHERE version=9") == "9"
         wait_until(lambda: mock_state()["webhookUrl"] == "https://api.example/telegram/webhook", "Telegram webhook registration")
         bad_webhook = urllib.request.Request(BASE_URL + "/telegram/webhook", data=b'{"update_id":123}', headers={"Content-Type":"application/json"}, method="POST")
         try:
