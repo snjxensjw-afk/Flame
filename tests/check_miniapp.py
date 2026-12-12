@@ -23,7 +23,7 @@ required_artwork = [
 missing_artwork = [asset for asset in required_artwork if asset not in html]
 if missing_artwork:
     raise SystemExit("Missing custom Flame artwork: " + ", ".join(missing_artwork))
-if len(re.findall(r"<svg\\b", html, flags=re.IGNORECASE)) < 20:
+if len(re.findall(r"<svg\b", html, flags=re.IGNORECASE)) < 20:
     raise SystemExit("Mini App custom SVG icon set is incomplete")
 for endpoint in ["/api/me", "/api/groups", "/api/wallet", "/api/achievements", "/leaderboard", "/restore/quote", "/members"]:
     if endpoint not in html:
