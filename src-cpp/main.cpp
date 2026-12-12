@@ -23,6 +23,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 #include <memory>
 #include <sys/socket.h>
@@ -839,7 +840,8 @@ static http::response<http::string_body> route(const http::request<http::string_
         if(auth.rfind(prefix,0)!=0 || !verify_init_data(auth.substr(prefix.size()),env("BOT_TOKEN"),tg))
             return response(http::status::unauthorized,R"({"error":"unauthorized"})");
         try {
-            pqxx::connection c(db_url()); pqxx::read_transaction tx(c);
+            pqxx::connection c(db_url()); pqxx::work tx(c);
+            json from=tg; upsert_user(tx,from);
             const auto row=tx.exec_params1(
                 "SELECT COUNT(DISTINCT a.day_key) AS active_days,COUNT(DISTINCT m.chat_id) AS group_count "
                 "FROM flame_users u LEFT JOIN flame_members m ON m.user_id=u.id AND m.eligible=TRUE "
@@ -863,6 +865,7 @@ static http::response<http::string_body> route(const http::request<http::string_
                     {"description",std::get<2>(item)},{"progress",std::min(progress,target)},
                     {"target",target},{"unlocked",progress>=target}});
             }
+            tx.commit();
             return response(http::status::ok,json{{"activeDays",days},{"groupCount",groups},{"achievements",items}}.dump());
         } catch(const std::exception& e) {
             std::cerr<<"Achievements API error: "<<e.what()<<std::endl;
