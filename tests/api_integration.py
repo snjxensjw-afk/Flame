@@ -63,6 +63,13 @@ assert group["activeTodayCount"] == 2 and group["requiredTodayCount"] == 2, grou
 
 status, achievements = request("/api/achievements")
 assert status == 200 and achievements["activeDays"] == 1, (status, achievements)
+first_badge = next(item for item in achievements["achievements"] if item["code"] == "first_activity")
+assert first_badge["unlocked"] is True and first_badge.get("unlockedAt"), first_badge
+first_unlocked_at = first_badge["unlockedAt"]
+status, achievements_again = request("/api/achievements")
+assert status == 200, (status, achievements_again)
+first_badge_again = next(item for item in achievements_again["achievements"] if item["code"] == "first_activity")
+assert first_badge_again["unlockedAt"] == first_unlocked_at, first_badge_again
 status, leaderboard = request("/api/groups/-900000000101/leaderboard")
 assert status == 200 and len(leaderboard["entries"]) == 2, (status, leaderboard)
 assert {entry["telegramId"] for entry in leaderboard["entries"]} == {str(USER_ID), str(SHARED_USER_ID)}
@@ -123,10 +130,11 @@ assert status == 400 and missing_confirmation["error"] == "confirmation_required
 status, stale_confirmation = request("/api/groups/-900000000101/restore", method="POST", body={"confirm": True, "expectedDays": 5, "expectedCost": 49})
 assert status == 409 and stale_confirmation["error"] == "quote_changed", (status, stale_confirmation)
 status, restored = request("/api/groups/-900000000101/restore", method="POST", body={"confirm": True, "expectedDays": 5, "expectedCost": 50})
-assert status == 200 and restored["restoredDays"] == 5 and restored["coinsSpent"] == 50 and restored["balance"] == 50, (status, restored)
+assert status == 200 and restored["restoredDays"] == 5 and restored["currentDays"] == 6 and restored["todayCounted"] is True and restored["coinsSpent"] == 50 and restored["balance"] == 50, (status, restored)
 status, wallet_after = request("/api/wallet")
-assert status == 200 and wallet_after["balance"] == 50, (status, wallet_after)
-assert any(row["delta"] == -50 and row["reason"] == "streak_restore" and row["balanceAfter"] == 50 for row in wallet_after["transactions"]), wallet_after
+assert status == 200 and wallet_after["balance"] == 55, (status, wallet_after)
+assert any(row["delta"] == -50 and row["reason"] == "streak_restore" for row in wallet_after["transactions"]), wallet_after
+assert any(row["delta"] == 5 and row["reason"] == "group_daily_streak_reward" for row in wallet_after["transactions"]), wallet_after
 status, duplicate_restore = request("/api/groups/-900000000101/restore", method="POST", body={"confirm": True, "expectedDays": 5, "expectedCost": 50})
 assert status == 409 and duplicate_restore["error"] == "streak_not_restorable", (status, duplicate_restore)
 
