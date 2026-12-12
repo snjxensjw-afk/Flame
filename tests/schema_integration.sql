@@ -154,6 +154,12 @@ ROLLBACK;
 
 DO $flame$
 BEGIN
+  IF to_regclass('flame_user_achievements') IS NULL THEN
+    RAISE EXCEPTION 'Persistent achievement table is missing';
+  END IF;
+  IF to_regclass('flame_user_achievements_unlocked_idx') IS NULL THEN
+    RAISE EXCEPTION 'Persistent achievement index is missing';
+  END IF;
   IF to_regclass('flame_support_outbox') IS NULL THEN
     RAISE EXCEPTION 'Support outbox table is missing';
   END IF;
