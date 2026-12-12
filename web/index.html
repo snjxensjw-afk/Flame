@@ -14,6 +14,25 @@
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.shortcut{min-height:108px;padding:14px 12px;display:flex;align-items:center;gap:11px;text-align:left;border:1px solid #ffffff20;border-radius:27px;background:linear-gradient(145deg,#1e191a,#171214);box-shadow:inset 0 1px #ffffff0b}.sicon{width:54px;height:54px;flex:0 0 54px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#64250f,#311714);font-size:29px;filter:drop-shadow(0 0 8px #f45b1b55)}.shortcut strong{display:block;font-size:16px}.shortcut small{display:block;color:#b9afb0;font-size:13px;margin-top:4px;line-height:1.35}
 .page{display:none}.page.active{display:block}.pagetitle{font-size:25px;font-weight:950;margin:5px 0 17px}.notice{padding:16px;border:1px solid #ffffff20;border-radius:18px;background:#21191b;color:#cdb6a9;font-size:13px}.notice strong{color:#fff1e5}.item{padding:13px 14px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #ffffff0d}.item:last-child{border:0}.itemicon{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#ff8a1b1c}.itemcopy{flex:1;min-width:0}.itemcopy strong{display:block;font-size:13px}.itemcopy small{color:var(--muted);font-size:11px}.delta{font-weight:900;color:#ffb45b}.positive{color:#5bd69a}.nav{position:fixed;z-index:5;left:50%;bottom:0;transform:translateX(-50%);width:min(560px,100%);padding:10px 12px calc(11px + var(--safe));display:grid;grid-template-columns:repeat(4,1fr);background:#151112f5;border-top:1px solid #ffffff16;backdrop-filter:blur(20px)}.nav button{border:0;background:none;color:#797276;padding:5px 2px;display:grid;justify-items:center;gap:3px;font-size:12px;font-weight:800}.nav button b{font-size:27px;line-height:1.1}.nav button.active{color:#ffad24;text-shadow:0 0 14px #ff751d88}.toast{position:fixed;z-index:10;left:16px;right:16px;bottom:calc(88px + var(--safe));max-width:520px;margin:auto;padding:12px 15px;border:1px solid #ff9b5b55;border-radius:14px;background:#2a1712;display:none;font-size:13px}.toast.show{display:block;animation:fade .2s ease}
 @keyframes float{50%{transform:translateY(-7px) scale(1.035)}}@keyframes fade{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}@media(max-width:390px){.app{padding-left:14px;padding-right:14px}.amount{font-size:25px}.walleticon{width:74px;flex-basis:74px;font-size:54px}.shortcut{gap:7px;padding:11px 8px}.sicon{width:45px;height:45px;flex-basis:45px;font-size:24px}.shortcut strong{font-size:14px}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+/* Group leaderboard podium */
+.podium-wrap{padding:18px 12px 15px;overflow:hidden;background:radial-gradient(ellipse at 50% 5%,#8c3a1238,transparent 58%),linear-gradient(145deg,#241718,#171113)}
+.podium-title{font-size:15px;font-weight:900;text-align:center;margin:0 0 17px;color:#ffe4c5}
+.podium{display:grid;grid-template-columns:1fr 1.12fr 1fr;align-items:end;gap:7px;min-height:190px}
+.podium-place{min-width:0;text-align:center;position:relative}
+.podium-avatar{width:48px;height:48px;margin:0 auto 7px;border-radius:50%;display:grid;place-items:center;border:2px solid #ffffff44;background:linear-gradient(145deg,#5b4b43,#241b1b);font-size:20px;font-weight:950;color:#fff;box-shadow:0 4px 16px #0007}
+.podium-place.first .podium-avatar{width:61px;height:61px;border:2px solid #ffd45a;background:linear-gradient(145deg,#ffbf37,#9e430d);font-size:24px;box-shadow:0 0 22px #ffae2d55}
+.podium-crown{font-size:23px;line-height:1;margin-bottom:4px;filter:drop-shadow(0 2px 6px #ffb42c66)}
+.podium-name{font-size:12px;font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+.podium-score{font-size:12px;font-weight:900;color:#ffc15a;margin:4px 0 8px}
+.podium-bar{border:1px solid #ffffff17;border-bottom:0;border-radius:12px 12px 0 0;display:flex;align-items:center;justify-content:center;font-size:23px;font-weight:950;color:#fff;text-shadow:0 2px 8px #0008;background:linear-gradient(180deg,#8b6a51,#49342e);height:57px}
+.podium-place.first .podium-bar{height:88px;background:linear-gradient(180deg,#ffb92f,#9e4a12);border-color:#ffd36c66}
+.podium-place.third .podium-bar{height:42px;background:linear-gradient(180deg,#9a6b4c,#50352b)}
+.podium-place.second .podium-bar{height:67px}
+.podium-me .podium-name:after{content:" · ты";color:#ffc15a}
+.leaderboard-rest{margin-top:13px;overflow:hidden}
+.leaderboard-rest-title{padding:13px 15px 3px;font-size:13px;color:#bda9a5;font-weight:850}
+.leaderboard-self{background:#ff9b2114}
 </style></head>
 <body><div class="app">
 <header class="top"><div class="brand"><div class="mark">🔥</div>Flame</div><button class="pill" data-page="wallet"><span class="coin">✦</span><span id="topCoins">—</span> FC　＋</button></header>
@@ -70,11 +89,27 @@ async function leaderboard(){
     host.innerHTML='<div class="notice">Загружаем рейтинг…</div>';
     try{
       const data=await api("/api/groups/"+encodeURIComponent(select.value)+"/leaderboard");
-      host.innerHTML=data.entries.map(entry=>{
-        const mine=entry.telegramId===s.me?.telegramId;
-        const medal=entry.rank===1?"🥇":entry.rank===2?"🥈":entry.rank===3?"🥉":"#"+entry.rank;
-        return '<div class="item"'+(mine?' style="background:#ff8a1912"':"")+'><div class="itemicon">'+medal+'</div><div class="itemcopy"><strong>'+esc(entry.firstName+(entry.lastName?" "+entry.lastName:""))+(mine?' <small style="color:#ffb45b">· это ты</small>':"")+'</strong><small>'+fmt(entry.activeDays)+' дней активности · '+(entry.activeToday?"сегодня отметился":"сегодня без отметки")+'</small></div><span class="delta">'+(entry.activeToday?"🔥":"·")+'</span></div>';
-      }).join("")||"Пока нет участников в рейтинге.";
+      const entries=data.entries||[];
+      const top=entries.slice(0,3),rest=entries.slice(3);
+      const initials=e=>esc(([e.firstName||"",e.lastName||""].filter(Boolean).map(x=>x[0]).join("")||"?").slice(0,2).toUpperCase());
+      const name=e=>esc([e.firstName,e.lastName].filter(Boolean).join(" ")||"Пользователь");
+      const podiumOrder=[top[1],top[0],top[2]];
+      const podium=podiumOrder.map((entry,i)=>{
+        if(!entry)return '<div class="podium-place"></div>';
+        const place=entry.rank===1?"first":entry.rank===2?"second":"third";
+        const me=String(entry.telegramId)===String(s.me?.telegramId);
+        return '<div class="podium-place '+place+(me?' podium-me':'')+'">'+
+          (entry.rank===1?'<div class="podium-crown">👑</div>':'')+
+          '<div class="podium-avatar">'+initials(entry)+'</div>'+
+          '<div class="podium-name" title="'+name(entry)+'">'+name(entry)+'</div>'+
+          '<div class="podium-score">🔥 '+fmt(entry.activeDays)+'</div>'+
+          '<div class="podium-bar">'+entry.rank+'</div></div>';
+      }).join("");
+      const restHtml=rest.length?'<div class="glass leaderboard-rest"><div class="leaderboard-rest-title">Остальные участники</div>'+rest.map(entry=>{
+        const mine=String(entry.telegramId)===String(s.me?.telegramId);
+        return '<div class="item '+(mine?'leaderboard-self':'')+'"><div class="itemicon">#'+entry.rank+'</div><div class="itemcopy"><strong>'+name(entry)+(mine?' <small style="color:#ffb45b">· это ты</small>':'')+'</strong><small>'+fmt(entry.activeDays)+' огоньков · '+(entry.activeToday?'сегодня отметился':'сегодня без отметки')+'</small></div><span class="delta">'+(entry.activeToday?'🔥':'·')+'</span></div>';
+      }).join("")+'</div>':'';
+      host.innerHTML=entries.length?'<div class="glass podium-wrap"><div class="podium-title">🏆 Самые активные в группе</div><div class="podium">'+podium+'</div></div>'+restHtml:'<div class="notice">Пока нет участников в рейтинге.</div>';
     }catch(e){host.textContent=e.message}
   };
   select.onchange=loadGroup;
